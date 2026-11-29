@@ -179,15 +179,24 @@ def init_db():
             connection.execute("ALTER TABLE sessions ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0")
         if "created" not in session_columns:
             connection.execute("ALTER TABLE sessions ADD COLUMN created TEXT NOT NULL DEFAULT ''")
-        for team_id, (district, lat, lng) in enumerate(DISTRICT_DATA, start=1):
-            connection.execute(
-                "INSERT OR IGNORE INTO teams (id, name, district, lat, lng, available) VALUES (?, ?, ?, ?, ?, 1)",
-                (team_id, f"{district} District Response", district, lat, lng),
-            )
-            connection.execute("UPDATE teams SET district = ? WHERE id = ?", (district, team_id))
+        for district_id, (district, lat, lng) in enumerate(DISTRICT_DATA, start=1):
+            district_teams = connection.execute(
+                "SELECT id FROM teams WHERE district = ? ORDER BY id",
+                (district,),
+            ).fetchall()
+            for team_number, team in enumerate(district_teams[:2], start=1):
+                connection.execute(
+                    "UPDATE teams SET name = ? WHERE id = ?",
+                    (f"{district} District Response {team_number}", team["id"]),
+                )
+            for team_number in range(len(district_teams) + 1, 3):
+                connection.execute(
+                    "INSERT INTO teams (name, district, lat, lng, available) VALUES (?, ?, ?, ?, 1)",
+                    (f"{district} District Response {team_number}", district, lat, lng),
+                )
             connection.execute(
                 "INSERT OR IGNORE INTO sensors (sensor_id, district, lat, lng, rainfall_mm, soil_moisture, water_level_cm, breached, time) VALUES (?, ?, ?, ?, 0, 0, 0, '', ?)",
-                (f"UK-{team_id:02d}", district, lat, lng, now()),
+                (f"UK-{district_id:02d}", district, lat, lng, now()),
             )
         if connection.execute("SELECT COUNT(*) FROM incidents").fetchone()[0] == 0:
             created = now()

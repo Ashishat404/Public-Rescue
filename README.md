@@ -9,7 +9,11 @@ React + FastAPI rescue dashboard with a persistent SQLite database, incident wor
 
 The database is created automatically as `rescue.db` on first startup. 
 
-The seed data includes one district response center and one monitoring node for each of Uttarakhand's 13 districts: Almora, Bageshwar, Chamoli, Champawat, Dehradun, Haridwar, Nainital, Pauri Garhwal, Pithoragarh, Rudraprayag, Tehri Garhwal, Udham Singh Nagar, and Uttarkashi. These are reference/demo coordinates for the prototype, not live government feeds.
+The seed data includes two district response teams and one monitoring node for each of Uttarakhand's 13 districts: Almora, Bageshwar, Chamoli, Champawat, Dehradun, Haridwar, Nainital, Pauri Garhwal, Pithoragarh, Rudraprayag, Tehri Garhwal, Udham Singh Nagar, and Uttarkashi. These are reference/demo coordinates for the prototype, not live government feeds or an official SDRF station roster.
+
+Public reporting describes SDRF deployment in statewide, seasonal totals (including 38 teams across vulnerable locations in 13 districts in 2022 and 41 teams statewide for the 2025 monsoon), but does not publish a current fixed team count for each district. The two teams per district in this prototype are a planning assumption, not a claim about actual district allocations. Confirm operational team locations and availability with the Uttarakhand State Disaster Management Authority before relying on them.
+
+Sources: [Times of India: 2022 Uttarakhand deployment report](https://search.brave.com/search?q=%2238+teams+of+State+Disaster+Response+Force%22+Uttarakhand) · [Times of India: 2025 monsoon deployment report](https://search.brave.com/search?q=%22SDRF+deploys+41+teams%22+Uttarakhand) · [Uttarakhand State Disaster Management Authority](https://usdma.uk.gov.in/)
 
 Main endpoints:
 
