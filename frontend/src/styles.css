@@ -45,6 +45,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .incidents-card { min-height: 420px; overflow: hidden; }
 .detail-card { grid-column: span 3; padding: 20px; }
 .card-heading { display: flex; align-items: flex-start; justify-content: space-between; padding: 19px 20px 14px; }
+.detail-heading-actions { display: flex; align-items: center; gap: 10px; }
 .card-heading h2 { margin: 0; color: var(--pine-dark); font: 700 21px Georgia, serif; }
 .live { display: flex; align-items: center; gap: 6px; color: #2f8f5b; font-size: 12px; font-weight: 700; }
 .live i { width: 7px; height: 7px; border-radius: 50%; background: #2f8f5b; box-shadow: 0 0 0 4px #dff2e7; }
@@ -99,7 +100,14 @@ select:focus, input:focus, textarea:focus { border-color: var(--pine); }
 .steps button:hover, .row button:hover { border-color: var(--pine); color: var(--pine-dark); }
 .log { padding-left: 18px; margin: 10px 0 0; }
 .log li { padding: 2px 0; }
-.log-actor { margin-left: 8px; padding: 1px 8px; border-radius: 10px; background: rgba(23,74,67,.08); color: var(--pine); font-size: 12px; font-weight: 700; }
+.log-actor { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 10px; background: rgba(23,74,67,.08); color: var(--pine); font-size: 12px; font-weight: 700; font: inherit; }
+button.log-actor { border: 0; cursor: pointer; transition: background .15s ease, color .15s ease; }
+button.log-actor:hover { background: var(--pine); color: #fff; }
+.staff-profile-card { display: grid; gap: 10px; }
+.staff-profile-fields { display: grid; gap: 8px; margin: 4px 0 6px; }
+.staff-profile-fields > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.staff-profile-fields dt { color: var(--muted); font-size: 13px; }
+.staff-profile-fields dd { margin: 0; font-weight: 700; text-align: right; }
 .map { height: 345px; }
 .map.picking { cursor: crosshair; }
 .modal { position: fixed; inset: 0; background: rgba(16,59,54,.58); display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; padding: 40px 16px; z-index: 1000; }

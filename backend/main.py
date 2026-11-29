@@ -8,6 +8,11 @@ import sqlite3
 import math
 import json
 try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+try:
     from pywebpush import webpush, WebPushException
 except ImportError:
     webpush = None
@@ -79,7 +84,8 @@ def init_db():
                 incident_id INTEGER NOT NULL,
                 time TEXT NOT NULL,
                 status TEXT NOT NULL,
-                actor_name TEXT
+                actor_name TEXT,
+                actor_user_id INTEGER
             );
             CREATE TABLE IF NOT EXISTS teams (
                 id INTEGER PRIMARY KEY,
@@ -106,6 +112,8 @@ def init_db():
                 email TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
                 role TEXT NOT NULL DEFAULT 'staff',
+                department TEXT NOT NULL DEFAULT '',
+                designation TEXT NOT NULL DEFAULT '',
                 lat REAL,
                 lng REAL,
                 radius_km REAL NOT NULL DEFAULT 25,
@@ -142,6 +150,13 @@ def init_db():
         incident_log_columns = [item[1] for item in connection.execute("PRAGMA table_info(incident_log)")]
         if "actor_name" not in incident_log_columns:
             connection.execute("ALTER TABLE incident_log ADD COLUMN actor_name TEXT")
+        if "actor_user_id" not in incident_log_columns:
+            connection.execute("ALTER TABLE incident_log ADD COLUMN actor_user_id INTEGER")
+        user_columns = [item[1] for item in connection.execute("PRAGMA table_info(users)")]
+        if "department" not in user_columns:
+            connection.execute("ALTER TABLE users ADD COLUMN department TEXT NOT NULL DEFAULT ''")
+        if "designation" not in user_columns:
+            connection.execute("ALTER TABLE users ADD COLUMN designation TEXT NOT NULL DEFAULT ''")
         team_columns = [item[1] for item in connection.execute("PRAGMA table_info(teams)")]
         sensor_columns = [item[1] for item in connection.execute("PRAGMA table_info(sensors)")]
         if "district" not in team_columns:
@@ -218,6 +233,8 @@ class SignupIn(BaseModel):
     name: str
     email: str
     password: str
+    department: str = ""
+    designation: str = ""
     lat: Optional[float] = None
     lng: Optional[float] = None
     radius_km: float = 25
@@ -286,12 +303,6 @@ def admin_user(user=Depends(staff_user)):
     return user
 
 
-def volunteer_user(user=Depends(staff_user)):
-    if user["role"] != "volunteer":
-        raise HTTPException(403, "Volunteer account required")
-    return user
-
-
 def distance_km(lat1: float, lng1: float, lat2: float, lng2: float):
     radius = 6371.0
     p1 = math.radians(lat1)
@@ -302,7 +313,18 @@ def distance_km(lat1: float, lng1: float, lat2: float, lng2: float):
     return radius * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def notify_nearby_volunteers(connection, incident):
+def nearest_district(lat, lng):
+    if lat is None or lng is None:
+        return None, None
+    closest_name, closest_distance = None, None
+    for name, district_lat, district_lng in DISTRICT_DATA:
+        distance = distance_km(lat, lng, district_lat, district_lng)
+        if closest_distance is None or distance < closest_distance:
+            closest_name, closest_distance = name, distance
+    return closest_name, closest_distance
+
+
+def notify_nearby_users(connection, incident):
     public_key = os.getenv("VAPID_PUBLIC_KEY")
     private_key = os.getenv("VAPID_PRIVATE_KEY")
     contact = os.getenv("VAPID_CONTACT_EMAIL", "mailto:admin@publicrescue.local")
@@ -313,16 +335,18 @@ def notify_nearby_volunteers(connection, incident):
         "body": incident["description"] or f"Incident #{incident['id']} needs attention.",
         "url": "/",
     })
-    volunteers = connection.execute(
-        "SELECT id, lat, lng, radius_km FROM users WHERE role = 'volunteer' AND lat IS NOT NULL AND lng IS NOT NULL"
+    # Broadcast to everyone with an alert radius set — staff, admins, and volunteers alike —
+    # so a new incident reaches whoever is near it, like a localized alert.
+    nearby_users = connection.execute(
+        "SELECT id, lat, lng, radius_km FROM users WHERE role IN ('volunteer', 'staff', 'admin') AND lat IS NOT NULL AND lng IS NOT NULL"
     ).fetchall()
-    for volunteer in volunteers:
-        distance = distance_km(volunteer["lat"], volunteer["lng"], incident["lat"], incident["lng"])
-        if distance > volunteer["radius_km"]:
+    for nearby_user in nearby_users:
+        distance = distance_km(nearby_user["lat"], nearby_user["lng"], incident["lat"], incident["lng"])
+        if distance > nearby_user["radius_km"]:
             continue
         subscriptions = connection.execute(
             "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
-            (volunteer["id"],),
+            (nearby_user["id"],),
         ).fetchall()
         for subscription in subscriptions:
             try:
@@ -351,10 +375,13 @@ def seed_demo_accounts(connection):
 
 def incident_json(row, connection):
     incident = dict(row)
+    district_name, district_distance = nearest_district(row["lat"], row["lng"])
+    incident["district"] = district_name
+    incident["district_distance_km"] = round(district_distance, 1) if district_distance is not None else None
     incident["log"] = [
         dict(item)
         for item in connection.execute(
-            "SELECT time, status, actor_name FROM incident_log WHERE incident_id = ? ORDER BY id",
+            "SELECT time, status, actor_name, actor_user_id FROM incident_log WHERE incident_id = ? ORDER BY id",
             (row["id"],),
         ).fetchall()
     ]
@@ -378,21 +405,40 @@ def signup(body: SignupIn, user=Depends(admin_user)):
     with connect() as connection:
         try:
             cursor = connection.execute(
-                "INSERT INTO users (name, email, password_hash, role, created) VALUES (?, ?, ?, 'staff', ?)",
-                (body.name.strip(), email, password_hash(body.password), now()),
+                "INSERT INTO users (name, email, password_hash, role, department, designation, created) VALUES (?, ?, ?, 'staff', ?, ?, ?)",
+                (body.name.strip(), email, password_hash(body.password), body.department.strip(), body.designation.strip(), now()),
             )
         except sqlite3.IntegrityError:
             raise HTTPException(409, "An account with this email already exists")
-        return {"id": cursor.lastrowid, "name": body.name.strip(), "email": email, "role": "staff"}
+        return {
+            "id": cursor.lastrowid,
+            "name": body.name.strip(),
+            "email": email,
+            "role": "staff",
+            "department": body.department.strip(),
+            "designation": body.designation.strip(),
+        }
 
 
 @app.get("/admin/users")
 def list_staff_users(user=Depends(admin_user)):
     with connect() as connection:
         rows = connection.execute(
-            "SELECT id, name, email, role, created FROM users WHERE role IN ('staff', 'admin') ORDER BY role DESC, name"
+            "SELECT id, name, email, role, department, designation, created FROM users WHERE role IN ('staff', 'admin') ORDER BY role DESC, name"
         ).fetchall()
         return [dict(row) for row in rows]
+
+
+@app.get("/staff/{user_id}")
+def staff_profile(user_id: int, user=Depends(staff_user)):
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT id, name, email, role, department, designation FROM users WHERE id = ? AND role IN ('staff', 'admin')",
+            (user_id,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Staff member not found")
+        return dict(row)
 
 
 @app.delete("/admin/users/{user_id}", status_code=204)
@@ -563,7 +609,7 @@ def vapid_public_key():
 
 
 @app.put("/volunteers/location")
-def update_volunteer_location(body: LocationIn, user=Depends(volunteer_user)):
+def update_volunteer_location(body: LocationIn, user=Depends(staff_user)):
     if not -90 <= body.lat <= 90 or not -180 <= body.lng <= 180:
         raise HTTPException(400, "Enter a valid location")
     if body.radius_km < 1 or body.radius_km > 500:
@@ -577,7 +623,7 @@ def update_volunteer_location(body: LocationIn, user=Depends(volunteer_user)):
 
 
 @app.get("/volunteers/alerts")
-def volunteer_alerts(user=Depends(volunteer_user)):
+def volunteer_alerts(user=Depends(staff_user)):
     if user["lat"] is None or user["lng"] is None:
         return []
     radius = user["radius_km"] or 25
@@ -594,7 +640,7 @@ def volunteer_alerts(user=Depends(volunteer_user)):
 
 
 @app.put("/volunteers/push-subscription")
-def save_push_subscription(body: PushSubscriptionIn, user=Depends(volunteer_user)):
+def save_push_subscription(body: PushSubscriptionIn, user=Depends(staff_user)):
     if not body.endpoint or not body.p256dh or not body.auth:
         raise HTTPException(400, "Invalid push subscription")
     with connect() as connection:
@@ -631,15 +677,29 @@ def report_incident(body: IncidentIn):
         )
         incident_id = cursor.lastrowid
         connection.execute(
-            "INSERT INTO incident_log VALUES (NULL, ?, ?, ?, NULL)",
+            "INSERT INTO incident_log VALUES (NULL, ?, ?, ?, NULL, NULL)",
             (incident_id, created, "Reported"),
         )
         incident = incident_json(
             connection.execute("SELECT * FROM incidents WHERE id = ?", (incident_id,)).fetchone(),
             connection,
         )
-        notify_nearby_volunteers(connection, incident)
+        notify_nearby_users(connection, incident)
         return incident
+
+
+@app.delete("/incidents/{incident_id}", status_code=204)
+def delete_incident(incident_id: int, user=Depends(admin_user)):
+    with connect() as connection:
+        incident = connection.execute(
+            "SELECT * FROM incidents WHERE id = ?", (incident_id,)
+        ).fetchone()
+        if not incident:
+            raise HTTPException(404, "Incident not found")
+        if incident["team_id"] and incident["status"] not in ("Resolved", "Closed"):
+            connection.execute("UPDATE teams SET available = 1 WHERE id = ?", (incident["team_id"],))
+        connection.execute("DELETE FROM incident_log WHERE incident_id = ?", (incident_id,))
+        connection.execute("DELETE FROM incidents WHERE id = ?", (incident_id,))
 
 
 @app.patch("/incidents/{incident_id}/assign")
@@ -662,8 +722,8 @@ def assign(incident_id: int, body: AssignIn, user=Depends(staff_user)):
             (body.team_id, incident_id),
         )
         connection.execute(
-            "INSERT INTO incident_log VALUES (NULL, ?, ?, ?, ?)",
-            (incident_id, timestamp, "Assigned", user["name"]),
+            "INSERT INTO incident_log VALUES (NULL, ?, ?, ?, ?, ?)",
+            (incident_id, timestamp, "Assigned", user["name"], user["id"]),
         )
         return incident_json(
             connection.execute("SELECT * FROM incidents WHERE id = ?", (incident_id,)).fetchone(),
@@ -687,8 +747,8 @@ def set_status(incident_id: int, body: StatusIn, user=Depends(staff_user)):
             (body.status, incident_id),
         )
         connection.execute(
-            "INSERT INTO incident_log VALUES (NULL, ?, ?, ?, ?)",
-            (incident_id, timestamp, body.status, user["name"]),
+            "INSERT INTO incident_log VALUES (NULL, ?, ?, ?, ?, ?)",
+            (incident_id, timestamp, body.status, user["name"], user["id"]),
         )
         if body.status in ("Resolved", "Closed") and incident["team_id"]:
             connection.execute(
@@ -751,12 +811,12 @@ def sensor_data(body: SensorIn, user=Depends(staff_user)):
                 ),
             )
             connection.execute(
-                "INSERT INTO incident_log VALUES (NULL, ?, ?, ?, NULL)",
+                "INSERT INTO incident_log VALUES (NULL, ?, ?, ?, NULL, NULL)",
                 (cursor.lastrowid, created, "Reported"),
             )
             incident = incident_json(
                 connection.execute("SELECT * FROM incidents WHERE id = ?", (cursor.lastrowid,)).fetchone(),
                 connection,
             )
-            notify_nearby_volunteers(connection, incident)
+            notify_nearby_users(connection, incident)
     return {"breached": breached}

@@ -8,20 +8,30 @@ const TYPES = ["Landslide", "Flash Flood", "Road Accident", "Cloudburst", "Avala
 const COLOR = { Reported: "#c8321e", Assigned: "#d98a00", "In Progress": "#1f6fb2", Rescued: "#2f8f5b", Resolved: "#2f8f5b", Closed: "#7b8794" };
 const CENTER = [30.15, 79.25];
 
+function logTimestamp(time) {
+  return `${time.slice(0, 10)} · ${time.slice(11, 16)} UTC`;
+}
+
+function base64ToUint8Array(base64) {
+  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + padding).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from([...raw].map((character) => character.charCodeAt(0)));
+}
+
 function MapClicks({ onPick }) {
   useMapEvents({ click: (e) => onPick(e.latlng) });
   return null;
 }
 
 
-function IncidentDetail({ incident, free, teams, assign, setStatus, user, onLogin }) {
-  return <section className="detail-card"><div className="card-heading"><div><p className="eyebrow">Selected incident</p><h2>#{incident.id} {incident.type}</h2></div><span className="status-pill">{incident.status}</span></div>
-    <p>{incident.description || "No description."}</p><p><small>{incident.lat.toFixed(4)}, {incident.lng.toFixed(4)} · Contact: {incident.contact || "n/a"}</small></p>
+function IncidentDetail({ incident, free, teams, assign, setStatus, user, onLogin, onActorClick, onDelete }) {
+  return <section className="detail-card"><div className="card-heading"><div><p className="eyebrow">Selected incident</p><h2>#{incident.id} {incident.type}</h2></div><div className="detail-heading-actions"><span className="status-pill">{incident.status}</span>{user?.role === "admin" && <button type="button" className="delete-account-button" onClick={() => onDelete(incident.id)}>Delete</button>}</div></div>
+    <p>{incident.description || "No description."}</p><p><small>{incident.lat.toFixed(4)}, {incident.lng.toFixed(4)}{incident.district && ` · ${incident.district} district (≈${incident.district_distance_km} km away)`} · Contact: {incident.contact || "n/a"}</small></p>
     {incident.status === "Reported" && user && <label>Assign team<select defaultValue="" onChange={(e) => assign(incident.id, +e.target.value)}><option value="" disabled>Choose available team</option>{free.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
     {incident.status === "Reported" && !user && <p className="staff-note">Staff login is required to assign teams. <button type="button" onClick={onLogin}>Sign in</button></p>}
     {incident.team_id && <p>Team: <b>{teams.find((team) => team.id === incident.team_id)?.name}</b></p>}
     {incident.status !== "Reported" && user && <div className="steps">{STATUSES.slice(2).map((status) => <button key={status} disabled={incident.status === status} onClick={() => setStatus(incident.id, status)}>{status}</button>)}</div>}
-    <ol className="log">{incident.log.map((entry, index) => <li key={index}>{entry.status} <small>{entry.time.slice(11, 16)} UTC</small>{entry.actor_name && <span className="log-actor">{entry.actor_name}</span>}</li>)}</ol>
+    <ol className="log">{incident.log.map((entry, index) => <li key={index}>{entry.status} <small>{logTimestamp(entry.time)}</small>{entry.actor_name && (entry.actor_user_id ? <button type="button" className="log-actor" onClick={() => onActorClick(entry.actor_user_id, entry.actor_name)}>{entry.actor_name}</button> : <span className="log-actor">{entry.actor_name}</span>)}</li>)}</ol>
   </section>;
 }
 
@@ -36,7 +46,7 @@ function AuthModal({ form, setForm, onSubmit, onClose, busy, error }) {
 }
 
 export default function App() {
-  const [publicView, setPublicView] = useState(true);
+  const [publicView, setPublicView] = useState(() => !localStorage.getItem("rescue_staff_token"));
   const [incidents, setIncidents] = useState([]);
   const [teams, setTeams] = useState([]);
   const [sensors, setSensors] = useState([]);
@@ -53,12 +63,16 @@ export default function App() {
   const [authForm, setAuthForm] = useState({ name: "", email: "", password: "" });
   const [volunteerAlerts, setVolunteerAlerts] = useState([]);
   const [volunteerLocation, setVolunteerLocation] = useState({ lat: "", lng: "", radius_km: 25 });
+  const [pushStatus, setPushStatus] = useState("");
   const [locationBusy, setLocationBusy] = useState(false);
   const [staffAccounts, setStaffAccounts] = useState([]);
-  const [staffForm, setStaffForm] = useState({ name: "", email: "", password: "" });
+  const [staffForm, setStaffForm] = useState({ name: "", email: "", password: "", department: "", designation: "" });
   const [staffBusy, setStaffBusy] = useState(false);
   const [staffRequests, setStaffRequests] = useState([]);
   const [staffRequestDecisionId, setStaffRequestDecisionId] = useState(null);
+  const [staffProfile, setStaffProfile] = useState(null);
+  const [staffProfileLoading, setStaffProfileLoading] = useState(false);
+  const [staffProfileError, setStaffProfileError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -68,7 +82,12 @@ export default function App() {
   }, []);
 
   useEffect(() => { load(); const id = setInterval(load, 5000); return () => clearInterval(id); }, [load]);
-  useEffect(() => { if (localStorage.getItem("rescue_staff_token")) api.me().then(setUser).catch(() => localStorage.removeItem("rescue_staff_token")); }, []);
+  useEffect(() => {
+    if (!localStorage.getItem("rescue_staff_token")) return;
+    api.me()
+      .then((restoredUser) => { setUser(restoredUser); setPublicView(false); })
+      .catch(() => { localStorage.removeItem("rescue_staff_token"); setPublicView(true); });
+  }, []);
   useEffect(() => {
     if (user?.role !== "admin") return undefined;
     api.staffUsers().then(setStaffAccounts).catch((accountError) => setError(accountError.message));
@@ -101,14 +120,25 @@ export default function App() {
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [menuOpen]);
   useEffect(() => {
-    if (!(menuOpen || authOpen || draft)) return undefined;
+    if (!(menuOpen || authOpen || draft || staffProfile)) return undefined;
     document.body.classList.add("drawer-open");
     return () => document.body.classList.remove("drawer-open");
-  }, [menuOpen, authOpen, draft]);
+  }, [menuOpen, authOpen, draft, staffProfile]);
 
   const act = (fn) => async (...a) => { try { await fn(...a); await load(); } catch (e) { setError(e.message); } };
   const assign = act(api.assign), setStatus = act(api.setStatus);
   const submit = act(async (e) => { e.preventDefault(); await api.report(draft); setDraft(null); });
+  const deleteIncident = async (incidentId) => {
+    if (!window.confirm(`Delete incident #${incidentId}? This cannot be undone.`)) return;
+    try {
+      await api.deleteIncident(incidentId);
+      if (selId === incidentId) setSelId(null);
+      await load();
+      setError("");
+    } catch (deleteError) {
+      setError(deleteError.message);
+    }
+  };
 
   const sel = incidents.find((i) => i.id === selId);
   const active = incidents.filter((i) => !["Resolved", "Closed"].includes(i.status));
@@ -147,10 +177,45 @@ export default function App() {
       setUser((current) => ({ ...current, ...saved }));
       setVolunteerLocation(saved);
       setError("");
+      await enableAlerts();
     } catch (locationError) {
       setError(locationError.message);
     } finally {
       setLocationBusy(false);
+    }
+  };
+  const enableAlerts = async () => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setPushStatus("This browser doesn't support alerts.");
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setPushStatus("Browser notifications were not allowed, so alerts can't be delivered.");
+        return;
+      }
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      const existing = await registration.pushManager.getSubscription();
+      if (existing) {
+        const subscription = existing.toJSON();
+        await api.pushSubscription({ endpoint: subscription.endpoint, p256dh: subscription.keys.p256dh, auth: subscription.keys.auth });
+      } else {
+        const { publicKey } = await api.vapidPublicKey();
+        if (!publicKey) {
+          setPushStatus("Push alerts aren't configured on this server yet.");
+          return;
+        }
+        const newSubscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: base64ToUint8Array(publicKey),
+        });
+        const data = newSubscription.toJSON();
+        await api.pushSubscription({ endpoint: data.endpoint, p256dh: data.keys.p256dh, auth: data.keys.auth });
+      }
+      setPushStatus("Alerts are on for this browser.");
+    } catch (pushError) {
+      setPushStatus("Couldn't turn on browser alerts: " + pushError.message);
     }
   };
   const reloadStaffAccounts = async () => {
@@ -165,7 +230,7 @@ export default function App() {
     setStaffBusy(true);
     try {
       await api.signup(staffForm);
-      setStaffForm({ name: "", email: "", password: "" });
+      setStaffForm({ name: "", email: "", password: "", department: "", designation: "" });
       await reloadStaffAccounts();
       setError("");
     } catch (accountError) {
@@ -183,6 +248,22 @@ export default function App() {
     } catch (accountError) {
       setError(accountError.message);
     }
+  };
+  const openStaffProfile = async (userId, fallbackName) => {
+    setStaffProfileError("");
+    setStaffProfileLoading(true);
+    setStaffProfile({ name: fallbackName });
+    try {
+      setStaffProfile(await api.staffProfile(userId));
+    } catch (profileError) {
+      setStaffProfileError(profileError.message);
+    } finally {
+      setStaffProfileLoading(false);
+    }
+  };
+  const closeStaffProfile = () => {
+    setStaffProfile(null);
+    setStaffProfileError("");
   };
   const reloadStaffRequests = async () => {
     try {
@@ -223,7 +304,7 @@ export default function App() {
     ["sensors", "⌁", "Sensors"],
     ["reports", "▤", "Reports"],
     ...(user?.role === "admin" ? [["staff-accounts", "◎", "Staff accounts"]] : []),
-    ...(user?.role === "volunteer" ? [["volunteer-alerts", "⌖", "Nearby requests"], ["volunteer-location", "◎", "My location"]] : []),
+    ...(user ? [["volunteer-alerts", "⌖", "Nearby requests"], ["volunteer-location", "◎", "My location & alerts"]] : []),
   ];
 
   if (publicView) {
@@ -259,7 +340,7 @@ export default function App() {
         <header className="topbar">
           <button className={menuOpen ? "menu-button open" : "menu-button"} aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><span /><span /><span /></button>
           <div><p className="eyebrow">District response network</p><h1>Rescue Control Room</h1></div>
-          <button className={picking ? "report-button on" : "report-button"} onClick={() => setPicking(!picking)}>
+          <button className={picking ? "report-button on" : "report-button"} onClick={() => { setView("overview"); setPicking(!picking); }}>
             <span>+</span>{picking ? "Place report on map" : "Report incident"}
           </button>
         </header>
@@ -295,17 +376,17 @@ export default function App() {
             </ul>
           </section>
 
-          {sel && <section className="detail-card"><div className="card-heading"><div><p className="eyebrow">Selected incident</p><h2>#{sel.id} {sel.type}</h2></div><span className="status-pill">{sel.status}</span></div>
-            <p>{sel.description || "No description."}</p><p><small>{sel.lat.toFixed(4)}, {sel.lng.toFixed(4)} · Contact: {sel.contact || "n/a"}</small></p>
+          {sel && <section className="detail-card"><div className="card-heading"><div><p className="eyebrow">Selected incident</p><h2>#{sel.id} {sel.type}</h2></div><div className="detail-heading-actions"><span className="status-pill">{sel.status}</span>{user?.role === "admin" && <button type="button" className="delete-account-button" onClick={() => deleteIncident(sel.id)}>Delete</button>}</div></div>
+            <p>{sel.description || "No description."}</p><p><small>{sel.lat.toFixed(4)}, {sel.lng.toFixed(4)}{sel.district && ` · ${sel.district} district (≈${sel.district_distance_km} km away)`} · Contact: {sel.contact || "n/a"}</small></p>
             {sel.status === "Reported" && user && <label>Assign team<select defaultValue="" onChange={(e) => assign(sel.id, +e.target.value)}><option value="" disabled>Choose available team</option>{free.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
             {sel.status === "Reported" && !user && <p className="staff-note">Staff login is required to assign teams. <button type="button" onClick={() => openAuth()}>Sign in</button></p>}
             {sel.team_id && <p>Team: <b>{teams.find((t) => t.id === sel.team_id)?.name}</b></p>}
             {sel.status !== "Reported" && user && <div className="steps">{STATUSES.slice(2).map((s) => <button key={s} disabled={sel.status === s} onClick={() => setStatus(sel.id, s)}>{s}</button>)}</div>}
-            <ol className="log">{sel.log.map((l, k) => <li key={k}>{l.status} <small>{l.time.slice(11, 16)} UTC</small>{l.actor_name && <span className="log-actor">{l.actor_name}</span>}</li>)}</ol>
+            <ol className="log">{sel.log.map((l, k) => <li key={k}>{l.status} <small>{logTimestamp(l.time)}</small>{l.actor_name && (l.actor_user_id ? <button type="button" className="log-actor" onClick={() => openStaffProfile(l.actor_user_id, l.actor_name)}>{l.actor_name}</button> : <span className="log-actor">{l.actor_name}</span>)}</li>)}</ol>
           </section>}
         </section> : <section className="data-view" aria-label={`${view} view`}>
           <div className="view-heading"><div><p className="eyebrow">Control room</p><h2>{navItems.find(([key]) => key === view)?.[2]}</h2></div><span className="count-label">Updated live</span></div>
-          {view === "incidents" && <div className="view-grid"><div className="data-card"><div className="card-heading"><div><p className="eyebrow">All alerts</p><h2>Incident queue</h2></div><span className="count-label">{incidents.length} total</span></div><ul className="list">{incidents.map((i) => <li key={i.id} className={i.id === selId ? "sel" : ""} onClick={() => setSelId(i.id)}><span className="dot" style={{ background: COLOR[i.status] }} /><div><b>{i.type}</b> <small>{i.severity}</small><br /><small>{i.status} · {i.source}</small></div><span className="arrow">›</span></li>)}</ul></div>{sel && <IncidentDetail incident={sel} free={free} teams={teams} assign={assign} setStatus={setStatus} user={user} onLogin={() => openAuth()} />}</div>}
+          {view === "incidents" && <div className="view-grid"><div className="data-card"><div className="card-heading"><div><p className="eyebrow">All alerts</p><h2>Incident queue</h2></div><span className="count-label">{incidents.length} total</span></div><ul className="list">{incidents.map((i) => <li key={i.id} className={i.id === selId ? "sel" : ""} onClick={() => setSelId(i.id)}><span className="dot" style={{ background: COLOR[i.status] }} /><div><b>{i.type}</b> <small>{i.severity}</small><br /><small>{i.status} · {i.source}</small></div><span className="arrow">›</span></li>)}</ul></div>{sel && <IncidentDetail incident={sel} free={free} teams={teams} assign={assign} setStatus={setStatus} user={user} onLogin={() => openAuth()} onActorClick={openStaffProfile} onDelete={deleteIncident} />}</div>}
           {view === "teams" && <div className="data-card"><div className="card-heading"><div><p className="eyebrow">Statewide deployment roster</p><h2>Response teams</h2></div><span className="count-label">{free.length} available</span></div><div className="team-grid">{teams.map((team) => <div className="team-row" key={team.id}><span className={team.available ? "team-dot ready" : "team-dot busy"} /><div><b>{team.name}</b><small>{team.district} · {team.available ? "Ready to deploy" : "Currently assigned"}</small></div><span className="status-pill">{team.available ? "Available" : "Busy"}</span></div>)}</div></div>}
           {view === "sensors" && <div className="data-card"><div className="card-heading"><div><p className="eyebrow">Statewide field monitoring</p><h2>Connected sensors</h2></div><span className="count-label">{sensors.length} online</span></div>{sensors.length === 0 ? <p className="empty-copy">No sensor readings have been received yet.</p> : <div className="sensor-grid">{sensors.map((sensor) => <div className="sensor-row" key={sensor.sensor_id}><div><b>{sensor.sensor_id}</b><small>{sensor.district || "Unassigned"} · {sensor.lat.toFixed(3)}, {sensor.lng.toFixed(3)}</small></div><span>Rain {sensor.rainfall_mm} mm</span><span>Soil {sensor.soil_moisture}%</span><span className={sensor.breached ? "sensor-alert" : "sensor-ok"}>{sensor.breached ? "Alert" : "Normal"}</span></div>)}</div>}</div>}
           {view === "reports" && <div className="report-grid"><div className="report-stat"><span>Total incidents</span><strong>{incidents.length}</strong><small>All reported events</small></div><div className="report-stat"><span>Resolved</span><strong>{incidents.filter((i) => ["Resolved", "Closed"].includes(i.status)).length}</strong><small>Completed response cases</small></div><div className="report-stat"><span>Sensor alerts</span><strong>{incidents.filter((i) => i.source === "sensor").length}</strong><small>Automatically detected</small></div></div>}
@@ -341,6 +422,8 @@ export default function App() {
                   <label>Full name<input required value={staffForm.name} onChange={(event) => setStaffForm({ ...staffForm, name: event.target.value })} /></label>
                   <label>Email<input required type="email" value={staffForm.email} onChange={(event) => setStaffForm({ ...staffForm, email: event.target.value })} /></label>
                   <label>Password<input required minLength="8" type="password" value={staffForm.password} onChange={(event) => setStaffForm({ ...staffForm, password: event.target.value })} /></label>
+                  <label>Department<input value={staffForm.department} onChange={(event) => setStaffForm({ ...staffForm, department: event.target.value })} placeholder="e.g. SDRF Pithoragarh" /></label>
+                  <label>Designation<input value={staffForm.designation} onChange={(event) => setStaffForm({ ...staffForm, designation: event.target.value })} placeholder="e.g. Field Operator" /></label>
                   <div className="row"><button className="on" disabled={staffBusy}>{staffBusy ? "Creating..." : "Create staff account"}</button></div>
                 </div>
               </form>
@@ -355,7 +438,7 @@ export default function App() {
                   <div className="staff-account-list">
                     {staffAccounts.map((account) => (
                       <div className="staff-account-row" key={account.id}>
-                        <div><b>{account.name}</b><small>{account.email}</small></div>
+                        <div><b>{account.name}</b><small>{account.email}</small>{(account.department || account.designation) && <small>{[account.designation, account.department].filter(Boolean).join(" · ")}</small>}</div>
                         <span className="status-pill">{account.role}</span>
                         {account.role === "staff" && (
                           <button type="button" className="delete-account-button" onClick={() => deleteStaffAccount(account)}>Delete</button>
@@ -368,11 +451,31 @@ export default function App() {
             </div>
           )}
           {view === "volunteer-alerts" && <div className="view-grid"><div className="data-card"><div className="card-heading"><div><p className="eyebrow">Your active radius</p><h2>Nearby incident requests</h2></div><span className="count-label">{volunteerAlerts.length} nearby</span></div>{volunteerAlerts.length === 0 ? <p className="empty-copy">No active incidents are currently inside your alert radius.</p> : <ul className="list">{volunteerAlerts.map((alert) => <li key={alert.id}><span className="dot" style={{ background: COLOR[alert.status] }} /><div><b>#{alert.id} {alert.type}</b><small> · {alert.severity} · {alert.distance_km} km away</small><br /><small>{alert.status} · {alert.description || "No description"}</small></div></li>)}</ul>}</div></div>}
-          {view === "volunteer-location" && <form className="data-card volunteer-location-form" onSubmit={updateVolunteerLocation}><div className="card-heading"><div><p className="eyebrow">Alert settings</p><h2>My location</h2></div></div><div className="volunteer-location-fields"><button type="button" className="location-button" onClick={useVolunteerLocation}>Use my current location</button><label>Latitude<input required type="number" step="any" min="-90" max="90" value={volunteerLocation.lat} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, lat: event.target.value })} /></label><label>Longitude<input required type="number" step="any" min="-180" max="180" value={volunteerLocation.lng} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, lng: event.target.value })} /></label><label>Alert radius (km)<input required type="number" min="1" max="500" value={volunteerLocation.radius_km} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, radius_km: event.target.value })} /></label><div className="row"><button className="on" disabled={locationBusy}>{locationBusy ? "Saving..." : "Save location"}</button></div></div></form>}
+          {view === "volunteer-location" && <form className="data-card volunteer-location-form" onSubmit={updateVolunteerLocation}><div className="card-heading"><div><p className="eyebrow">Alert settings</p><h2>My location &amp; alerts</h2></div></div><p className="empty-copy">Anyone on this screen — staff, admin, or volunteer — gets a browser alert the moment a new incident is reported inside their radius.</p><div className="volunteer-location-fields"><button type="button" className="location-button" onClick={useVolunteerLocation}>Use my current location</button><label>Latitude<input required type="number" step="any" min="-90" max="90" value={volunteerLocation.lat} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, lat: event.target.value })} /></label><label>Longitude<input required type="number" step="any" min="-180" max="180" value={volunteerLocation.lng} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, lng: event.target.value })} /></label><label>Alert radius (km)<input required type="number" min="1" max="500" value={volunteerLocation.radius_km} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, radius_km: event.target.value })} /></label>{pushStatus && <p className="empty-copy">{pushStatus}</p>}<div className="row"><button type="button" onClick={enableAlerts}>Enable browser alerts</button><button className="on" disabled={locationBusy}>{locationBusy ? "Saving..." : "Save location"}</button></div></div></form>}
         </section>}
       </main>
 
       {authOpen && <AuthModal form={authForm} setForm={setAuthForm} onSubmit={submitAuth} onClose={() => setAuthOpen(false)} busy={authBusy} error={authError} />}
+
+      {staffProfile && (
+        <div className="modal" onClick={closeStaffProfile}>
+          <div className="auth-form staff-profile-card" onClick={(event) => event.stopPropagation()}>
+            <p className="eyebrow">Staff member</p>
+            <h2>{staffProfile.name}</h2>
+            {staffProfileLoading && <p className="empty-copy">Loading profile...</p>}
+            {staffProfileError && <p className="auth-error">{staffProfileError}</p>}
+            {!staffProfileLoading && !staffProfileError && (
+              <dl className="staff-profile-fields">
+                <div><dt>Role</dt><dd>{staffProfile.role || "—"}</dd></div>
+                <div><dt>Designation</dt><dd>{staffProfile.designation || "Not set"}</dd></div>
+                <div><dt>Department</dt><dd>{staffProfile.department || "Not set"}</dd></div>
+                {staffProfile.email && <div><dt>Email</dt><dd>{staffProfile.email}</dd></div>}
+              </dl>
+            )}
+            <div className="row"><button type="button" className="on" onClick={closeStaffProfile}>Close</button></div>
+          </div>
+        </div>
+      )}
 
       {draft && (
         <div className="modal" onClick={() => setDraft(null)}>
