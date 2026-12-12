@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CircleMarker, MapContainer, TileLayer, Tooltip } from "react-leaflet";
 import { api } from "./api";
+import { LanguageToggle, translate } from "./i18n";
 
 const DISTRICT_COUNT = 13;
 const DISTRICTS = [
@@ -56,7 +57,8 @@ const FUND_ALLOCATION = [
   { label: "Platform & day-to-day operations", pct: 10 },
 ];
 
-export default function Landing({ onReport, onEnter, onVolunteerAuth, onSignIn }) {
+export default function Landing({ onReport, onEnter, onVolunteerAuth, onSignIn, language, onLanguageChange }) {
+  const t = (text) => translate(text, language);
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [staffRequestOpen, setStaffRequestOpen] = useState(false);
@@ -93,13 +95,13 @@ export default function Landing({ onReport, onEnter, onVolunteerAuth, onSignIn }
 
   const useCurrentLocation = () => {
     if (!navigator.geolocation) {
-      setVolunteerError("Location access is not supported by this browser.");
+      setVolunteerError(t("Location access is not supported by this browser."));
       return;
     }
     setVolunteerError("");
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => setVolunteerForm((form) => ({ ...form, lat: coords.latitude, lng: coords.longitude })),
-      () => setVolunteerError("Location access was denied. Enter a location manually."),
+      () => setVolunteerError(t("Location access was denied. Enter a location manually.")),
       { enableHighAccuracy: true, timeout: 10000 },
     );
   };
@@ -163,7 +165,7 @@ export default function Landing({ onReport, onEnter, onVolunteerAuth, onSignIn }
           email: volunteerForm.email,
           password: volunteerForm.password,
         });
-        if (result.user.role !== "volunteer") throw new Error("This account is not a volunteer account.");
+        if (result.user.role !== "volunteer") throw new Error(t("This account is not a volunteer account."));
       }
       localStorage.setItem("rescue_staff_token", result.token);
       setVolunteerOpen(false);
@@ -204,7 +206,7 @@ export default function Landing({ onReport, onEnter, onVolunteerAuth, onSignIn }
           <button
             type="button"
             className={menuOpen ? "hamburger open" : "hamburger"}
-            aria-label="Open control-room menu"
+            aria-label={t("Open control-room menu")}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
@@ -213,87 +215,81 @@ export default function Landing({ onReport, onEnter, onVolunteerAuth, onSignIn }
             <span />
           </button>
           {menuOpen && (
-            <nav className="landing-menu-panel" aria-label="Control room features">
-              <button type="button" onClick={() => { setMenuOpen(false); onEnter("overview"); }}><span>◈</span>Overview</button>
-              <button type="button" onClick={() => { setMenuOpen(false); onEnter("incidents"); }}><span>!</span>Incidents</button>
-              <button type="button" onClick={() => { setMenuOpen(false); onEnter("teams"); }}><span>▦</span>Response teams</button>
-              <button type="button" onClick={() => { setMenuOpen(false); onEnter("sensors"); }}><span>⌁</span>Sensors</button>
-              <button type="button" onClick={() => { setMenuOpen(false); onEnter("reports"); }}><span>▤</span>Reports</button>
+            <nav className="landing-menu-panel" aria-label={t("Control room features")}>
+              <button type="button" onClick={() => { setMenuOpen(false); onEnter("overview"); }}><span>◈</span>{t("Overview")}</button>
+              <button type="button" onClick={() => { setMenuOpen(false); onEnter("incidents"); }}><span>!</span>{t("Incidents")}</button>
+              <button type="button" onClick={() => { setMenuOpen(false); onEnter("teams"); }}><span>▦</span>{t("Response teams")}</button>
+              <button type="button" onClick={() => { setMenuOpen(false); onEnter("sensors"); }}><span>⌁</span>{t("Sensors")}</button>
+              <button type="button" onClick={() => { setMenuOpen(false); onEnter("reports"); }}><span>▤</span>{t("Reports")}</button>
               <div className="landing-menu-divider" />
-              <button type="button" onClick={() => { setMenuOpen(false); onSignIn(); }}><span>→</span>Sign in</button>
-              <button type="button" onClick={() => { setMenuOpen(false); setStaffRequestError(""); setStaffRequestOpen(true); }}><span>+</span>Request staff access</button>
+              <button type="button" onClick={() => { setMenuOpen(false); onSignIn(); }}><span>→</span>{t("Sign in")}</button>
+              <button type="button" onClick={() => { setMenuOpen(false); setStaffRequestError(""); setStaffRequestOpen(true); }}><span>+</span>{t("Request staff access")}</button>
             </nav>
           )}
         </div>
         <div className="landing-brand"><span>Public Rescue</span></div>
         <button type="button" className="volunteer-link" onClick={() => { setVolunteerError(""); setVolunteerOpen(true); }}>
           <VolunteerArrow />
-          Become a volunteer
+          {t("Become a volunteer")}
         </button>
-        <nav className="landing-links" aria-label="Primary">
-          <a href="#home">Home</a>
-          <a href="#about">About</a>
-          <a href="#contact">Contact</a>
-          <a href="#donate">Donate</a>
+        <nav className="landing-links" aria-label={t("Primary")}>
+          <a href="#home">{t("Home")}</a>
+          <a href="#about">{t("About")}</a>
+          <a href="#contact">{t("Contact")}</a>
+          <a href="#donate">{t("Donate")}</a>
         </nav>
         <div className="landing-nav-actions">
-          <button type="button" className="link-button" onClick={() => { setStaffRequestError(""); setStaffRequestOpen(true); }}>Request access</button>
-          <button type="button" className="link-button on" onClick={onSignIn}>Sign in</button>
+          <button type="button" className="link-button" onClick={() => { setStaffRequestError(""); setStaffRequestOpen(true); }}>{t("Request access")}</button>
+          <button type="button" className="link-button on" onClick={onSignIn}>{t("Sign in")}</button>
+          <LanguageToggle language={language} onChange={onLanguageChange} />
         </div>
       </header>
 
       <section className="hero">
         <div className="hero-copy">
-          <p className="eyebrow">District response network · Uttarakhand</p>
-          <h1>When the hills turn dangerous, minutes decide outcomes.</h1>
+          <p className="eyebrow">{t("District response network · Uttarakhand")}</p>
+          <h1>{t("When the hills turn dangerous, minutes decide outcomes.")}</h1>
           <p className="hero-sub">
-            Public Rescue links citizens, field sensors and district response teams across
-            Uttarakhand's hill and rural blocks, so a landslide, flash flood or cloudburst
-            gets a team moving before it becomes a tragedy.
+            {t("Public Rescue links citizens, field sensors and district response teams across Uttarakhand's hill and rural blocks, so a landslide, flash flood or cloudburst gets a team moving before it becomes a tragedy.")}
           </p>
           <div className="hero-actions">
-            <button type="button" className="hero-cta primary" onClick={onReport}>Report an incident</button>
+            <button type="button" className="hero-cta primary" onClick={onReport}>{t("Report an incident")}</button>
           </div>
           <dl className="hero-stats">
-            <div><dt>{DISTRICT_COUNT}</dt><dd>districts monitored</dd></div>
-            <div><dt>24/7</dt><dd>sensor network</dd></div>
-            <div><dt>6-stage</dt><dd>response pipeline</dd></div>
+            <div><dt>{DISTRICT_COUNT}</dt><dd>{t("districts monitored")}</dd></div>
+            <div><dt>24/7</dt><dd>{t("sensor network")}</dd></div>
+            <div><dt>6</dt><dd>{t("response pipeline")}</dd></div>
           </dl>
         </div>
       </section>
 
       <section className="landing-map-section" id="coverage">
         <div className="landing-map-copy">
-          <p className="eyebrow">Statewide coverage</p>
-          <h2>One view for every district response team.</h2>
-          <p className="section-sub">Explore the Uttarakhand response network. Public users can report an incident from the map, while control-room teams coordinate the response from the dashboard.</p>
-          <div className="feature-links" aria-label="Public Rescue features">
-            <a href="#about"><span>01</span><strong>Overview</strong><small>How Public Rescue connects people, sensors and teams</small></a>
-            <a href="#contact"><span>02</span><strong>Incidents</strong><small>Report a danger location without creating an account</small></a>
-            <a href="#coverage"><span>03</span><strong>District network</strong><small>View coverage across all 13 Uttarakhand districts</small></a>
+          <p className="eyebrow">{t("Statewide coverage")}</p>
+          <h2>{t("One view for every district response team.")}</h2>
+          <p className="section-sub">{t("Explore the Uttarakhand response network. Public users can report an incident from the map, while control-room teams coordinate the response from the dashboard.")}</p>
+          <div className="feature-links" aria-label={t("Public Rescue features")}>
+            <a href="#about"><span>01</span><strong>{t("Overview")}</strong><small>{t("How Public Rescue connects people, sensors and teams")}</small></a>
+            <a href="#contact"><span>02</span><strong>{t("Incidents")}</strong><small>{t("Report a danger location without creating an account")}</small></a>
+            <a href="#coverage"><span>03</span><strong>{t("District network")}</strong><small>{t("View coverage across all 13 Uttarakhand districts")}</small></a>
           </div>
         </div>
         <MapContainer center={[30.15, 79.25]} zoom={7} scrollWheelZoom={false} className="landing-map">
           <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
-          {DISTRICTS.map(([name, lat, lng]) => <CircleMarker key={name} center={[lat, lng]} radius={6} pathOptions={{ color: "#fff", weight: 2, fillColor: "#c8321e", fillOpacity: 0.9 }}><Tooltip>{name} district response coverage</Tooltip></CircleMarker>)}
+          {DISTRICTS.map(([name, lat, lng]) => <CircleMarker key={name} center={[lat, lng]} radius={6} pathOptions={{ color: "#fff", weight: 2, fillColor: "#c8321e", fillOpacity: 0.9 }}><Tooltip>{t(name)} · {t("district response coverage")}</Tooltip></CircleMarker>)}
         </MapContainer>
       </section>
 
       <section id="about" className="landing-section">
         <div className="landing-section-inner">
-          <p className="eyebrow">What we do</p>
-          <h2>From the first sign of danger to a team on the ground.</h2>
-          <p className="section-sub">
-            Public Rescue is a disaster-response platform built for Uttarakhand's hill and rural
-            blocks, where a landslide-blocked road or a sudden cloudburst can cut a village off
-            from help in minutes. It connects three things that usually don't talk to each other:
-            the people on the ground, the sensors watching the terrain, and the teams who respond.
-          </p>
+          <p className="eyebrow">{t("What we do")}</p>
+          <h2>{t("From the first sign of danger to a team on the ground.")}</h2>
+          <p className="section-sub">{t("Public Rescue is a disaster-response platform built for Uttarakhand's hill and rural blocks, where a landslide-blocked road or a sudden cloudburst can cut a village off from help in minutes. It connects three things that usually don't talk to each other: the people on the ground, the sensors watching the terrain, and the teams who respond.")}</p>
           <div className="about-grid">
             {WHAT_WE_DO.map((item) => (
               <div className="about-card" key={item.title}>
-                <h3>{item.title}</h3>
-                <p>{item.body}</p>
+                <h3>{t(item.title)}</h3>
+                <p>{t(item.body)}</p>
               </div>
             ))}
           </div>
@@ -302,74 +298,64 @@ export default function Landing({ onReport, onEnter, onVolunteerAuth, onSignIn }
 
       <section id="contact" className="landing-section landing-section-alt">
         <div className="landing-section-inner">
-          <p className="eyebrow">Contact · Emergency numbers</p>
-          <h2>If someone is in danger right now, call — don't wait on the website.</h2>
-          <p className="section-sub">
-            This platform supports district response coordination. For an immediate, life-threatening
-            emergency, use the numbers below first.
-          </p>
+          <p className="eyebrow">{t("Contact · Emergency numbers")}</p>
+          <h2>{t("In an emergency, call first — these numbers reach help fastest..")}</h2>
+          <p className="section-sub">{t("This platform supports district response coordination. For an immediate, life-threatening emergency, use the numbers below first.")}</p>
           <ul className="numbers-list">
             {EMERGENCY_NUMBERS.map((n) => (
               <li key={n.label}>
-                <span>{n.label}</span>
+                <span>{t(n.label)}</span>
                 <a href={`tel:${n.value.replace(/[^\d]/g, "")}`}>{n.value}</a>
               </li>
             ))}
           </ul>
-          <p className="numbers-note">
-            Numbers sourced from the Uttarakhand State Disaster Management Authority. Please verify
-            with your local district office, as helpline numbers can change.
-          </p>
+          <p className="numbers-note">{t("Numbers sourced from the Uttarakhand State Disaster Management Authority. Please verify with your local district office, as helpline numbers can change.")}</p>
         </div>
       </section>
 
       <section id="donate" className="landing-section">
         <div className="landing-section-inner">
-          <p className="eyebrow">Donate</p>
-          <h2>What a contribution to Public Rescue actually funds.</h2>
-          <p className="section-sub">
-            We run on a mix of field equipment, trained volunteers and always-on infrastructure.
-            Here's roughly how a typical contribution is put to use. <em>(Sample figures — swap in
-            your organisation's real, audited breakdown before this goes live.)</em>
-          </p>
+          <p className="eyebrow">{t("Donate")}</p>
+          <h2>{t("What a contribution to Public Rescue actually funds.")}</h2>
+          <p className="section-sub">{t("We run on a mix of field equipment, trained volunteers and always-on infrastructure. Here's roughly how a typical contribution is put to use.")} <em>{t("(Sample figures — swap in your organisation's real, audited breakdown before this goes live.)")}</em></p>
           <div className="fund-bars">
             {FUND_ALLOCATION.map((f) => (
               <div className="fund-row" key={f.label}>
-                <div className="fund-row-top"><span>{f.label}</span><span>{f.pct}%</span></div>
+                <div className="fund-row-top"><span>{t(f.label)}</span><span>{f.pct}%</span></div>
                 <div className="fund-bar"><div className="fund-bar-fill" style={{ width: `${f.pct}%` }} /></div>
               </div>
             ))}
           </div>
-          <button type="button" className="hero-cta primary" disabled title="Payment gateway not connected yet">
-            Donate now
+          <button type="button" className="hero-cta primary" disabled title={t("Payment gateway not connected yet")}>
+            {t("Donate now")}
           </button>
-          <p className="numbers-note">Online payments aren't connected yet — this button is a placeholder.</p>
+          <p className="numbers-note">{t("Online payments aren't connected yet — this button is a placeholder.")}</p>
         </div>
       </section>
 
       {volunteerOpen && (
         <div className="modal" onClick={() => setVolunteerOpen(false)}>
           <form className="auth-form" onClick={(event) => event.stopPropagation()} onSubmit={submitVolunteer}>
-            <p className="eyebrow">Volunteer network</p>
-            <h2>{volunteerMode === "signup" ? "Sign up as a volunteer" : "Volunteer sign in"}</h2>
+            <p className="eyebrow">{t("Volunteer network")}</p>
+            <h2>{t(volunteerMode === "signup" ? "Sign up as a volunteer" : "Volunteer sign in")}</h2>
             {volunteerMode === "signup" && (
-              <label>Full name<input required value={volunteerForm.name} onChange={(event) => setVolunteerForm({ ...volunteerForm, name: event.target.value })} /></label>
+              <label>{t("Full name")}<input required value={volunteerForm.name} onChange={(event) => setVolunteerForm({ ...volunteerForm, name: event.target.value })} /></label>
             )}
-            <label>Email<input required type="email" value={volunteerForm.email} onChange={(event) => setVolunteerForm({ ...volunteerForm, email: event.target.value })} /></label>
-            <label>Password<input required minLength="8" type="password" value={volunteerForm.password} onChange={(event) => setVolunteerForm({ ...volunteerForm, password: event.target.value })} /></label>
+            <label>{t("Email")}<input required type="email" value={volunteerForm.email} onChange={(event) => setVolunteerForm({ ...volunteerForm, email: event.target.value })} /></label>
+            <label>{t("Password")}<input required minLength="8" type="password" value={volunteerForm.password} onChange={(event) => setVolunteerForm({ ...volunteerForm, password: event.target.value })} /></label>
             {volunteerMode === "signup" && (
               <>
-                <div className="row"><button type="button" onClick={useCurrentLocation}>Use my current location</button></div>
-                <label>Latitude<input required type="number" step="any" min="-90" max="90" value={volunteerForm.lat} onChange={(event) => setVolunteerForm({ ...volunteerForm, lat: event.target.value })} /></label>
-                <label>Longitude<input required type="number" step="any" min="-180" max="180" value={volunteerForm.lng} onChange={(event) => setVolunteerForm({ ...volunteerForm, lng: event.target.value })} /></label>
-                <label>Alert radius (km)<input required type="number" min="1" max="500" value={volunteerForm.radius_km} onChange={(event) => setVolunteerForm({ ...volunteerForm, radius_km: event.target.value })} /></label>
+                <div className="row"><button type="button" onClick={useCurrentLocation}>{t("Use my current location")}</button></div>
+                <label>{t("Latitude")}<input required type="number" step="any" min="-90" max="90" value={volunteerForm.lat} onChange={(event) => setVolunteerForm({ ...volunteerForm, lat: event.target.value })} /></label>
+                <label>{t("Longitude")}<input required type="number" step="any" min="-180" max="180" value={volunteerForm.lng} onChange={(event) => setVolunteerForm({ ...volunteerForm, lng: event.target.value })} /></label>
+                <label>{t("Alert radius (km)")}<input required type="number" min="1" max="500" value={volunteerForm.radius_km} onChange={(event) => setVolunteerForm({ ...volunteerForm, radius_km: event.target.value })} /></label>
               </>
             )}
-            {volunteerError && <p className="auth-error">{volunteerError}</p>}
+            {volunteerError && <p className="auth-error">{t(volunteerError)}</p>}
             <button type="button" className="auth-switch" onClick={() => { setVolunteerError(""); setVolunteerMode(volunteerMode === "signup" ? "login" : "signup"); }}>
-              {volunteerMode === "signup" ? "Already a volunteer? Sign in" : "New volunteer? Create an account"}
+              {t(volunteerMode === "signup" ? "Already a volunteer? Sign in" : "New volunteer? Create an account")}
             </button>
-            <div className="row"><button type="button" onClick={() => setVolunteerOpen(false)}>Cancel</button><button className="on" disabled={volunteerBusy}>{volunteerBusy ? "Please wait..." : volunteerMode === "signup" ? "Sign up" : "Sign in"}</button></div>
+            <div className="row"><button type="button" onClick={() => setVolunteerOpen(false)}>{t("Cancel")}</button><button className="on" disabled={volunteerBusy}>{volunteerBusy ? t("Please wait...") : t(volunteerMode === "signup" ? "Sign up" : "Sign in")}</button></div>
           </form>
         </div>
       )}
@@ -377,21 +363,21 @@ export default function Landing({ onReport, onEnter, onVolunteerAuth, onSignIn }
       {staffRequestOpen && (
         <div className="modal" onClick={closeStaffRequest}>
           <form className="auth-form" onClick={(event) => event.stopPropagation()} onSubmit={submitStaffRequest}>
-            <p className="eyebrow">Staff access</p>
-            <h2>Request control-room access</h2>
+            <p className="eyebrow">{t("Staff access")}</p>
+            <h2>{t("Request control-room access")}</h2>
             {staffRequestDone ? (
               <>
-                <p>Thanks — your request has been sent to an administrator for review. You'll be able to sign in once it's approved.</p>
-                <div className="row"><button type="button" className="on" onClick={closeStaffRequest}>Close</button></div>
+                <p>{t("Thanks — your request has been sent to an administrator for review. You'll be able to sign in once it's approved.")}</p>
+                <div className="row"><button type="button" className="on" onClick={closeStaffRequest}>{t("Close")}</button></div>
               </>
             ) : (
               <>
-                <label>Full name<input required value={staffRequestForm.name} onChange={(event) => setStaffRequestForm({ ...staffRequestForm, name: event.target.value })} /></label>
-                <label>Work email<input required type="email" value={staffRequestForm.email} onChange={(event) => setStaffRequestForm({ ...staffRequestForm, email: event.target.value })} /></label>
-                <label>Password<input required minLength="8" type="password" value={staffRequestForm.password} onChange={(event) => setStaffRequestForm({ ...staffRequestForm, password: event.target.value })} /></label>
-                <label>District / team (optional)<input value={staffRequestForm.note} onChange={(event) => setStaffRequestForm({ ...staffRequestForm, note: event.target.value })} /></label>
-                {staffRequestError && <p className="auth-error">{staffRequestError}</p>}
-                <div className="row"><button type="button" onClick={closeStaffRequest}>Cancel</button><button className="on" disabled={staffRequestBusy}>{staffRequestBusy ? "Sending..." : "Send request"}</button></div>
+                <label>{t("Full name")}<input required value={staffRequestForm.name} onChange={(event) => setStaffRequestForm({ ...staffRequestForm, name: event.target.value })} /></label>
+                <label>{t("Work email")}<input required type="email" value={staffRequestForm.email} onChange={(event) => setStaffRequestForm({ ...staffRequestForm, email: event.target.value })} /></label>
+                <label>{t("Password")}<input required minLength="8" type="password" value={staffRequestForm.password} onChange={(event) => setStaffRequestForm({ ...staffRequestForm, password: event.target.value })} /></label>
+                <label>{t("District / team (optional)")}<input value={staffRequestForm.note} onChange={(event) => setStaffRequestForm({ ...staffRequestForm, note: event.target.value })} /></label>
+                {staffRequestError && <p className="auth-error">{t(staffRequestError)}</p>}
+                <div className="row"><button type="button" onClick={closeStaffRequest}>{t("Cancel")}</button><button className="on" disabled={staffRequestBusy}>{staffRequestBusy ? t("Sending...") : t("Send request")}</button></div>
               </>
             )}
           </form>

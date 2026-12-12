@@ -22,6 +22,12 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .workspace { min-width: 0; flex: 1; padding: 34px 42px 48px; background: var(--paper); border-radius: 28px 0 0 28px; }
 .topbar { display: flex; align-items: center; gap: 18px; max-width: 1440px; margin-bottom: 31px; }
 .topbar h1 { margin: 0; font: 700 34px/1.15 Georgia, serif; color: var(--pine-dark); }
+.welcome-note { margin: 0 0 5px; color: var(--pine); font-size: 15px; font-weight: 700; }
+.language-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--pine-dark); font-size: 13px; font-weight: 700; white-space: nowrap; transition: background .15s ease, border-color .15s ease; }
+.language-toggle:hover { background: #e8f0ed; border-color: #9fb6ae; }
+.landing-nav .language-toggle { flex: none; border-color: rgba(255,255,255,.32); background: rgba(255,255,255,.12); color: #fff; }
+.landing-nav .language-toggle:hover { background: rgba(255,255,255,.2); }
+.language-toggle span { font-size: 15px; }
 .eyebrow { margin: 0 0 5px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
 .menu-button { display: none; gap: 4px; flex-direction: column; padding: 8px 6px; background: transparent; }
 .menu-button span { display: block; width: 23px; height: 2px; background: var(--pine-dark); }
@@ -333,8 +339,11 @@ button.log-actor:hover { background: var(--pine); color: #fff; }
 @media (max-width: 760px) {
   .landing-nav, .landing-nav.scrolled { padding: 14px 18px; gap: 16px; }
   .landing-links { display: none; }
+  .volunteer-link { display: none; }
   .landing-nav-actions { gap: 14px; margin-left: auto; }
   .link-button { display: none; }
+  .landing-nav .language-toggle { margin-left: auto; }
+  .landing-nav-actions { margin-left: 0; }
   .hero { padding: 0 20px; min-height: 90vh; height: 90vh; }
   .hero-copy { max-width: none; padding-top: 96px; padding-bottom: 24px; }
   .hero-copy h1 { width: auto; margin: 14px 0 18px; font-size: clamp(32px, 9vw, 46px); }

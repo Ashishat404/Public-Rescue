@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { MapContainer, TileLayer, CircleMarker, Tooltip, useMapEvents } from "react-leaflet";
 import { api } from "./api";
 import Landing from "./Landing.jsx";
+import { LanguageToggle, translate } from "./i18n";
 
 const STATUSES = ["Reported", "Assigned", "In Progress", "Rescued", "Resolved", "Closed"];
 const TYPES = ["Landslide", "Flash Flood", "Road Accident", "Cloudburst", "Avalanche", "Earthquake", "Other"];
@@ -10,6 +11,12 @@ const CENTER = [30.15, 79.25];
 
 function logTimestamp(time) {
   return `${time.slice(0, 10)} · ${time.slice(11, 16)} UTC`;
+}
+
+function getTimeGreeting(hour = new Date().getHours()) {
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
 }
 
 function base64ToUint8Array(base64) {
@@ -24,29 +31,33 @@ function MapClicks({ onPick }) {
 }
 
 
-function IncidentDetail({ incident, free, teams, assign, setStatus, user, onLogin, onActorClick, onDelete }) {
-  return <section className="detail-card"><div className="card-heading"><div><p className="eyebrow">Selected incident</p><h2>#{incident.id} {incident.type}</h2></div><div className="detail-heading-actions"><span className="status-pill">{incident.status}</span>{user?.role === "admin" && <button type="button" className="delete-account-button" onClick={() => onDelete(incident.id)}>Delete</button>}</div></div>
-    <p>{incident.description || "No description."}</p><p><small>{incident.lat.toFixed(4)}, {incident.lng.toFixed(4)}{incident.district && ` · ${incident.district} district (≈${incident.district_distance_km} km away)`} · Contact: {incident.contact || "n/a"}</small></p>
-    {incident.status === "Reported" && user && <label>Assign team<select defaultValue="" onChange={(e) => assign(incident.id, +e.target.value)}><option value="" disabled>Choose available team</option>{free.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
-    {incident.status === "Reported" && !user && <p className="staff-note">Staff login is required to assign teams. <button type="button" onClick={onLogin}>Sign in</button></p>}
-    {incident.team_id && <p>Team: <b>{teams.find((team) => team.id === incident.team_id)?.name}</b></p>}
-    {incident.status !== "Reported" && user && <div className="steps">{STATUSES.slice(2).map((status) => <button key={status} disabled={incident.status === status} onClick={() => setStatus(incident.id, status)}>{status}</button>)}</div>}
-    <ol className="log">{incident.log.map((entry, index) => <li key={index}>{entry.status} <small>{logTimestamp(entry.time)}</small>{entry.actor_name && (entry.actor_user_id ? <button type="button" className="log-actor" onClick={() => onActorClick(entry.actor_user_id, entry.actor_name)}>{entry.actor_name}</button> : <span className="log-actor">{entry.actor_name}</span>)}</li>)}</ol>
+function IncidentDetail({ incident, free, teams, assign, setStatus, user, onLogin, onActorClick, onDelete, language }) {
+  const t = (text) => translate(text, language);
+  return <section className="detail-card"><div className="card-heading"><div><p className="eyebrow">{t("Selected incident")}</p><h2>#{incident.id} {t(incident.type)}</h2></div><div className="detail-heading-actions"><span className="status-pill">{t(incident.status)}</span>{user?.role === "admin" && <button type="button" className="delete-account-button" onClick={() => onDelete(incident.id)}>{t("Delete")}</button>}</div></div>
+    <p>{incident.description || t("No description.")}</p><p><small>{incident.lat.toFixed(4)}, {incident.lng.toFixed(4)}{incident.district && ` · ${t(incident.district)} ${t("district")} (≈${incident.district_distance_km} ${t("km away")})`} · {t("Contact:")} {incident.contact || "n/a"}</small></p>
+    {incident.status === "Reported" && user && <label>{t("Assign team")}<select defaultValue="" onChange={(e) => assign(incident.id, +e.target.value)}><option value="" disabled>{t("Choose available team")}</option>{free.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
+    {incident.status === "Reported" && !user && <p className="staff-note">{t("Staff login is required to assign teams.")} <button type="button" onClick={onLogin}>{t("Sign in")}</button></p>}
+    {incident.team_id && <p>{t("Team:")} <b>{teams.find((team) => team.id === incident.team_id)?.name}</b></p>}
+    {incident.status !== "Reported" && user && <div className="steps">{STATUSES.slice(2).map((status) => <button key={status} disabled={incident.status === status} onClick={() => setStatus(incident.id, status)}>{t(status)}</button>)}</div>}
+    <ol className="log">{incident.log.map((entry, index) => <li key={index}>{t(entry.status)} <small>{logTimestamp(entry.time)}</small>{entry.actor_name && (entry.actor_user_id ? <button type="button" className="log-actor" onClick={() => onActorClick(entry.actor_user_id, entry.actor_name)}>{entry.actor_name}</button> : <span className="log-actor">{entry.actor_name}</span>)}</li>)}</ol>
   </section>;
 }
 
-function AuthModal({ form, setForm, onSubmit, onClose, busy, error }) {
+function AuthModal({ form, setForm, onSubmit, onClose, busy, error, language }) {
+  const t = (text) => translate(text, language);
   return <div className="modal" onClick={onClose}><form className="auth-form" onClick={(event) => event.stopPropagation()} onSubmit={onSubmit}>
-    <p className="eyebrow">Staff access</p><h2>Sign in to control room</h2>
-    <label>Email<input required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
-    <label>Password<input required minLength="8" type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
-    {error && <p className="auth-error">{error}</p>}
-    <div className="row"><button type="button" onClick={onClose}>Cancel</button><button className="on" disabled={busy}>{busy ? "Please wait..." : "Sign in"}</button></div>
+    <p className="eyebrow">{t("Staff access")}</p><h2>{t("Sign in to control room")}</h2>
+    <label>{t("Email")}<input required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
+    <label>{t("Password")}<input required minLength="8" type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
+    {error && <p className="auth-error">{t(error)}</p>}
+    <div className="row"><button type="button" onClick={onClose}>{t("Cancel")}</button><button className="on" disabled={busy}>{busy ? t("Please wait...") : t("Sign in")}</button></div>
   </form></div>;
 }
 
 export default function App() {
   const [publicView, setPublicView] = useState(() => !localStorage.getItem("rescue_staff_token"));
+  const [language, setLanguage] = useState(() => localStorage.getItem("rescue_language") === "hi" ? "hi" : "en");
+  const t = (text) => translate(text, language);
   const [incidents, setIncidents] = useState([]);
   const [teams, setTeams] = useState([]);
   const [sensors, setSensors] = useState([]);
@@ -74,12 +85,22 @@ export default function App() {
   const [staffProfileLoading, setStaffProfileLoading] = useState(false);
   const [staffProfileError, setStaffProfileError] = useState("");
 
+  const changeLanguage = (nextLanguage) => {
+    setLanguage(nextLanguage);
+    localStorage.setItem("rescue_language", nextLanguage);
+    document.documentElement.lang = nextLanguage === "hi" ? "hi" : "en";
+  };
+
+  useEffect(() => {
+    document.documentElement.lang = language === "hi" ? "hi" : "en";
+  }, [language]);
+
   const load = useCallback(async () => {
     try {
       const [i, t, s] = await Promise.all([api.incidents(), api.teams(), api.sensors()]);
       setIncidents(i); setTeams(t); setSensors(s); setError("");
-    } catch { setError("Cannot reach the API. Start FastAPI on port 8000."); }
-  }, []);
+    } catch { setError(t("Cannot reach the API. Start FastAPI on port 8000.")); }
+  }, [language]);
 
   useEffect(() => { load(); const id = setInterval(load, 5000); return () => clearInterval(id); }, [load]);
   useEffect(() => {
@@ -129,7 +150,7 @@ export default function App() {
   const assign = act(api.assign), setStatus = act(api.setStatus);
   const submit = act(async (e) => { e.preventDefault(); await api.report(draft); setDraft(null); });
   const deleteIncident = async (incidentId) => {
-    if (!window.confirm(`Delete incident #${incidentId}? This cannot be undone.`)) return;
+    if (!window.confirm(`${t("Delete incident?")} #${incidentId}? ${t("This cannot be undone.")}`)) return;
     try {
       await api.deleteIncident(incidentId);
       if (selId === incidentId) setSelId(null);
@@ -156,12 +177,12 @@ export default function App() {
   const signOut = () => { localStorage.removeItem("rescue_staff_token"); setUser(null); };
   const useVolunteerLocation = () => {
     if (!navigator.geolocation) {
-      setError("Location access is not supported by this browser.");
+      setError(t("Location access is not supported by this browser."));
       return;
     }
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => setVolunteerLocation((location) => ({ ...location, lat: coords.latitude, lng: coords.longitude })),
-      () => setError("Location access was denied."),
+      () => setError(t("Location access was denied.")),
       { enableHighAccuracy: true, timeout: 10000 },
     );
   };
@@ -186,13 +207,13 @@ export default function App() {
   };
   const enableAlerts = async () => {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-      setPushStatus("This browser doesn't support alerts.");
+      setPushStatus(t("This browser doesn't support alerts."));
       return;
     }
     try {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
-        setPushStatus("Browser notifications were not allowed, so alerts can't be delivered.");
+        setPushStatus(t("Browser notifications were not allowed, so alerts can't be delivered."));
         return;
       }
       const registration = await navigator.serviceWorker.register("/sw.js");
@@ -203,7 +224,7 @@ export default function App() {
       } else {
         const { publicKey } = await api.vapidPublicKey();
         if (!publicKey) {
-          setPushStatus("Push alerts aren't configured on this server yet.");
+          setPushStatus(t("Push alerts aren't configured on this server yet."));
           return;
         }
         const newSubscription = await registration.pushManager.subscribe({
@@ -213,9 +234,9 @@ export default function App() {
         const data = newSubscription.toJSON();
         await api.pushSubscription({ endpoint: data.endpoint, p256dh: data.keys.p256dh, auth: data.keys.auth });
       }
-      setPushStatus("Alerts are on for this browser.");
+      setPushStatus(t("Alerts are on for this browser."));
     } catch (pushError) {
-      setPushStatus("Couldn't turn on browser alerts: " + pushError.message);
+      setPushStatus(t("Couldn't turn on browser alerts:") + " " + pushError.message);
     }
   };
   const reloadStaffAccounts = async () => {
@@ -240,7 +261,7 @@ export default function App() {
     }
   };
   const deleteStaffAccount = async (account) => {
-    if (!window.confirm(`Delete staff account ${account.email}?`)) return;
+    if (!window.confirm(`${t("Delete staff account?")} ${account.email}?`)) return;
     try {
       await api.deleteStaffUser(account.id);
       await reloadStaffAccounts();
@@ -285,7 +306,7 @@ export default function App() {
     }
   };
   const rejectStaffRequest = async (request) => {
-    if (!window.confirm(`Reject the access request from ${request.email}?`)) return;
+    if (!window.confirm(`${t("Reject access request from")} ${request.email}?`)) return;
     setStaffRequestDecisionId(request.id);
     try {
       await api.rejectStaffRequest(request.id);
@@ -298,13 +319,13 @@ export default function App() {
     }
   };
   const navItems = [
-    ["overview", "◈", "Overview"],
-    ["incidents", "!", "Incidents"],
-    ["teams", "+", "Response teams"],
-    ["sensors", "⌁", "Sensors"],
-    ["reports", "▤", "Reports"],
-    ...(user?.role === "admin" ? [["staff-accounts", "◎", "Staff accounts"]] : []),
-    ...(user ? [["volunteer-alerts", "⌖", "Nearby requests"], ["volunteer-location", "◎", "My location & alerts"]] : []),
+    ["overview", "◈", t("Overview")],
+    ["incidents", "!", t("Incidents")],
+    ["teams", "+", t("Response teams")],
+    ["sensors", "⌁", t("Sensors")],
+    ["reports", "▤", t("Reports")],
+    ...(user?.role === "admin" ? [["staff-accounts", "◎", t("Staff accounts")]] : []),
+    ...(user ? [["volunteer-alerts", "⌖", t("Nearby requests")], ["volunteer-location", "◎", t("My location & alerts")]] : []),
   ];
 
   if (publicView) {
@@ -319,95 +340,101 @@ export default function App() {
             setPublicView(false);
           }}
           onSignIn={openAuth}
+          language={language}
+          onLanguageChange={changeLanguage}
         />
-        {authOpen && <AuthModal form={authForm} setForm={setAuthForm} onSubmit={submitAuth} onClose={() => setAuthOpen(false)} busy={authBusy} error={authError} />}
+        {authOpen && <AuthModal form={authForm} setForm={setAuthForm} onSubmit={submitAuth} onClose={() => setAuthOpen(false)} busy={authBusy} error={authError} language={language} />}
       </>
     );
   }
 
   return (
     <div className="app">
-      {menuOpen && <button type="button" className="sidebar-backdrop" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
+      {menuOpen && <button type="button" className="sidebar-backdrop" aria-label={t("Close control-room menu")} onClick={() => setMenuOpen(false)} />}
       <aside className={menuOpen ? "sidebar open" : "sidebar"}>
         <button type="button" className="brand" onClick={() => setPublicView(true)}><span>Public Rescue</span></button>
-        <nav aria-label="Main navigation">
+        <nav aria-label={t("Main navigation")}>
           {navItems.map(([key, icon, label]) => <button key={key} className={view === key ? "nav-item active" : "nav-item"} onClick={() => navigate(key)}><span>{icon}</span> {label}{key === "incidents" && <b>{active.length}</b>}</button>)}
         </nav>
-        <div className="sidebar-foot"><small>Control room</small><strong>Live monitoring</strong></div>
+        <div className="sidebar-foot"><small>{t("Control room")}</small><strong>{t("Live monitoring")}</strong></div>
       </aside>
 
       <main className="workspace">
         <header className="topbar">
-          <button className={menuOpen ? "menu-button open" : "menu-button"} aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><span /><span /><span /></button>
-          <div><p className="eyebrow">District response network</p><h1>Rescue Control Room</h1></div>
+          <button className={menuOpen ? "menu-button open" : "menu-button"} aria-label={t("Toggle navigation")} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><span /><span /><span /></button>
+          <div>
+            {user && ["staff", "admin"].includes(user.role) && <p className="welcome-note">{t(getTimeGreeting())}, {user.name}</p>}
+            <p className="eyebrow">{t("District response network")}</p><h1>{t("Rescue Control Room")}</h1>
+          </div>
+          <LanguageToggle language={language} onChange={changeLanguage} />
           <button className={picking ? "report-button on" : "report-button"} onClick={() => { setView("overview"); setPicking(!picking); }}>
-            <span>+</span>{picking ? "Place report on map" : "Report incident"}
+            <span>+</span>{picking ? t("Place report on map") : t("Report incident")}
           </button>
         </header>
 
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error">{t(error)}</p>}
 
-        {view === "overview" ? <section className="bento" aria-label="Rescue dashboard">
-          <article className="metric metric-alert"><span>Active incidents</span><strong>{active.length}</strong><small>Needs attention now</small></article>
-          <article className="metric"><span>High priority</span><strong>{highPriority.length}</strong><small>Across monitored zones</small></article>
-          <article className="metric metric-team"><span>Teams available</span><strong>{free.length}<em> / {teams.length}</em></strong><small>Ready to deploy</small></article>
-          <article className="map-card"><div className="card-heading"><div><p className="eyebrow">Uttarakhand coverage</p><h2>Incident map</h2></div><span className="live"><i /> Live</span></div><MapContainer center={CENTER} zoom={7} className={picking ? "map picking" : "map"}>
+        {view === "overview" ? <section className="bento" aria-label={t("Rescue dashboard")}>
+          <article className="metric metric-alert"><span>{t("Active incidents")}</span><strong>{active.length}</strong><small>{t("Needs attention now")}</small></article>
+          <article className="metric"><span>{t("High priority")}</span><strong>{highPriority.length}</strong><small>{t("Across monitored zones")}</small></article>
+          <article className="metric metric-team"><span>{t("Teams available")}</span><strong>{free.length}<em> / {teams.length}</em></strong><small>{t("Ready to deploy")}</small></article>
+          <article className="map-card"><div className="card-heading"><div><p className="eyebrow">{t("Uttarakhand coverage")}</p><h2>{t("Incident map")}</h2></div><span className="live"><i /> {t("Live")}</span></div><MapContainer center={CENTER} zoom={7} className={picking ? "map picking" : "map"}>
         <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <MapClicks onPick={(p) => { if (picking) { setDraft({ type: "Landslide", description: "", contact: "", severity: "Medium", lat: p.lat, lng: p.lng }); setPicking(false); } }} />
         {incidents.map((i) => (
           <CircleMarker key={i.id} center={[i.lat, i.lng]} radius={i.id === selId ? 13 : 9}
             pathOptions={{ color: "#fff", weight: 2, fillColor: COLOR[i.status], fillOpacity: 0.95 }}
             eventHandlers={{ click: () => setSelId(i.id) }}>
-            <Tooltip>{i.type} · {i.status}</Tooltip>
+            <Tooltip>{t(i.type)} · {t(i.status)}</Tooltip>
           </CircleMarker>
         ))}
-        {teams.map((t) => (
-          <CircleMarker key={"t" + t.id} center={[t.lat, t.lng]} radius={6}
-            pathOptions={{ color: t.available ? "#2f8f5b" : "#7b8794", weight: 2, fillOpacity: 0 }}>
-            <Tooltip>{t.name} ({t.available ? "free" : "busy"})</Tooltip>
+        {teams.map((team) => (
+        <CircleMarker key={"t" + team.id} center={[team.lat, team.lng]} radius={6}
+          pathOptions={{ color: team.available ? "#2f8f5b" : "#7b8794", weight: 2, fillOpacity: 0 }}>
+          <Tooltip>{team.name} ({t(team.available ? "free" : "busy")})</Tooltip>
           </CircleMarker>
         ))}
           </MapContainer></article>
 
-          <section className="incidents-card"><div className="card-heading"><div><p className="eyebrow">Response queue</p><h2>Recent incidents</h2></div><span className="count-label">{incidents.length} total</span></div>
+          <section className="incidents-card"><div className="card-heading"><div><p className="eyebrow">{t("Response queue")}</p><h2>{t("Recent incidents")}</h2></div><span className="count-label">{incidents.length} {t("total")}</span></div>
             <ul className="list">
-              {incidents.length === 0 && <li className="empty">No incidents yet. Reports and sensor alerts appear here.</li>}
-              {incidents.map((i) => <li key={i.id} className={i.id === selId ? "sel" : ""} onClick={() => setSelId(i.id)}><span className="dot" style={{ background: COLOR[i.status] }} /><div><b>{i.type}</b> <small>{i.severity}</small><br /><small>{i.status} · {i.source}</small></div><span className="arrow">›</span></li>)}
+              {incidents.length === 0 && <li className="empty">{t("No incidents yet. Reports and sensor alerts appear here.")}</li>}
+              {incidents.map((i) => <li key={i.id} className={i.id === selId ? "sel" : ""} onClick={() => setSelId(i.id)}><span className="dot" style={{ background: COLOR[i.status] }} /><div><b>{t(i.type)}</b> <small>{t(i.severity)}</small><br /><small>{t(i.status)} · {t(i.source)}</small></div><span className="arrow">›</span></li>)}
             </ul>
           </section>
 
-          {sel && <section className="detail-card"><div className="card-heading"><div><p className="eyebrow">Selected incident</p><h2>#{sel.id} {sel.type}</h2></div><div className="detail-heading-actions"><span className="status-pill">{sel.status}</span>{user?.role === "admin" && <button type="button" className="delete-account-button" onClick={() => deleteIncident(sel.id)}>Delete</button>}</div></div>
+          {sel && <section className="detail-card"><div className="card-heading"><div><p className="eyebrow">{t("Selected incident")}</p><h2>#{sel.id} {t(sel.type)}</h2></div><div className="detail-heading-actions"><span className="status-pill">{t(sel.status)}</span>{user?.role === "admin" && <button type="button" className="delete-account-button" onClick={() => deleteIncident(sel.id)}>{t("Delete")}</button>}</div></div>
             <p>{sel.description || "No description."}</p><p><small>{sel.lat.toFixed(4)}, {sel.lng.toFixed(4)}{sel.district && ` · ${sel.district} district (≈${sel.district_distance_km} km away)`} · Contact: {sel.contact || "n/a"}</small></p>
-            {sel.status === "Reported" && user && <label>Assign team<select defaultValue="" onChange={(e) => assign(sel.id, +e.target.value)}><option value="" disabled>Choose available team</option>{free.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
-            {sel.status === "Reported" && !user && <p className="staff-note">Staff login is required to assign teams. <button type="button" onClick={() => openAuth()}>Sign in</button></p>}
-            {sel.team_id && <p>Team: <b>{teams.find((t) => t.id === sel.team_id)?.name}</b></p>}
-            {sel.status !== "Reported" && user && <div className="steps">{STATUSES.slice(2).map((s) => <button key={s} disabled={sel.status === s} onClick={() => setStatus(sel.id, s)}>{s}</button>)}</div>}
-            <ol className="log">{sel.log.map((l, k) => <li key={k}>{l.status} <small>{logTimestamp(l.time)}</small>{l.actor_name && (l.actor_user_id ? <button type="button" className="log-actor" onClick={() => openStaffProfile(l.actor_user_id, l.actor_name)}>{l.actor_name}</button> : <span className="log-actor">{l.actor_name}</span>)}</li>)}</ol>
+            {sel.status === "Reported" && user && <label>{t("Assign team")}<select defaultValue="" onChange={(e) => assign(sel.id, +e.target.value)}><option value="" disabled>{t("Choose available team")}</option>{free.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
+            {sel.status === "Reported" && !user && <p className="staff-note">{t("Staff login is required to assign teams.")} <button type="button" onClick={() => openAuth()}>{t("Sign in")}</button></p>}
+            {sel.team_id && <p>{t("Team:")} <b>{teams.find((team) => team.id === sel.team_id)?.name}</b></p>}
+            {sel.status !== "Reported" && user && <div className="steps">{STATUSES.slice(2).map((status) => <button key={status} disabled={sel.status === status} onClick={() => setStatus(sel.id, status)}>{t(status)}</button>)}</div>}
+            <ol className="log">{sel.log.map((entry, index) => <li key={index}>{t(entry.status)} <small>{logTimestamp(entry.time)}</small>{entry.actor_name && (entry.actor_user_id ? <button type="button" className="log-actor" onClick={() => openStaffProfile(entry.actor_user_id, entry.actor_name)}>{entry.actor_name}</button> : <span className="log-actor">{entry.actor_name}</span>)}</li>)}</ol>
           </section>}
-        </section> : <section className="data-view" aria-label={`${view} view`}>
-          <div className="view-heading"><div><p className="eyebrow">Control room</p><h2>{navItems.find(([key]) => key === view)?.[2]}</h2></div><span className="count-label">Updated live</span></div>
-          {view === "incidents" && <div className="view-grid"><div className="data-card"><div className="card-heading"><div><p className="eyebrow">All alerts</p><h2>Incident queue</h2></div><span className="count-label">{incidents.length} total</span></div><ul className="list">{incidents.map((i) => <li key={i.id} className={i.id === selId ? "sel" : ""} onClick={() => setSelId(i.id)}><span className="dot" style={{ background: COLOR[i.status] }} /><div><b>{i.type}</b> <small>{i.severity}</small><br /><small>{i.status} · {i.source}</small></div><span className="arrow">›</span></li>)}</ul></div>{sel && <IncidentDetail incident={sel} free={free} teams={teams} assign={assign} setStatus={setStatus} user={user} onLogin={() => openAuth()} onActorClick={openStaffProfile} onDelete={deleteIncident} />}</div>}
-          {view === "teams" && <div className="data-card"><div className="card-heading"><div><p className="eyebrow">Statewide planning roster</p><h2>Response teams</h2></div><span className="count-label">{free.length} available</span></div><p className="empty-copy">Two demo response teams are listed per district. Published SDRF totals are statewide and vary by deployment; this is not an official district station roster.</p><div className="team-grid">{teams.map((team) => <div className="team-row" key={team.id}><span className={team.available ? "team-dot ready" : "team-dot busy"} /><div><b>{team.name}</b><small>{team.district} · {team.available ? "Ready to deploy" : "Currently assigned"}</small></div><span className="status-pill">{team.available ? "Available" : "Busy"}</span></div>)}</div></div>}
-          {view === "sensors" && <div className="data-card"><div className="card-heading"><div><p className="eyebrow">Statewide field monitoring</p><h2>Connected sensors</h2></div><span className="count-label">{sensors.length} online</span></div>{sensors.length === 0 ? <p className="empty-copy">No sensor readings have been received yet.</p> : <div className="sensor-grid">{sensors.map((sensor) => <div className="sensor-row" key={sensor.sensor_id}><div><b>{sensor.sensor_id}</b><small>{sensor.district || "Unassigned"} · {sensor.lat.toFixed(3)}, {sensor.lng.toFixed(3)}</small></div><span>Rain {sensor.rainfall_mm} mm</span><span>Soil {sensor.soil_moisture}%</span><span className={sensor.breached ? "sensor-alert" : "sensor-ok"}>{sensor.breached ? "Alert" : "Normal"}</span></div>)}</div>}</div>}
-          {view === "reports" && <div className="report-grid"><div className="report-stat"><span>Total incidents</span><strong>{incidents.length}</strong><small>All reported events</small></div><div className="report-stat"><span>Resolved</span><strong>{incidents.filter((i) => ["Resolved", "Closed"].includes(i.status)).length}</strong><small>Completed response cases</small></div><div className="report-stat"><span>Sensor alerts</span><strong>{incidents.filter((i) => i.source === "sensor").length}</strong><small>Automatically detected</small></div></div>}
+        </section> : <section className="data-view" aria-label={`${view} ${t("view")}`}>
+          <div className="view-heading"><div><p className="eyebrow">{t("Control room")}</p><h2>{navItems.find(([key]) => key === view)?.[2]}</h2></div><span className="count-label">{t("Updated live")}</span></div>
+          {view === "incidents" && <div className="view-grid"><div className="data-card"><div className="card-heading"><div><p className="eyebrow">{t("All alerts")}</p><h2>{t("Incident queue")}</h2></div><span className="count-label">{incidents.length} {t("total")}</span></div><ul className="list">{incidents.map((i) => <li key={i.id} className={i.id === selId ? "sel" : ""} onClick={() => setSelId(i.id)}><span className="dot" style={{ background: COLOR[i.status] }} /><div><b>{t(i.type)}</b> <small>{t(i.severity)}</small><br /><small>{t(i.status)} · {t(i.source)}</small></div><span className="arrow">›</span></li>)}</ul></div>{sel && <IncidentDetail incident={sel} free={free} teams={teams} assign={assign} setStatus={setStatus} user={user} onLogin={() => openAuth()} onActorClick={openStaffProfile} onDelete={deleteIncident} language={language} />}</div>}
+          {view === "teams" && <div className="data-card"><div className="card-heading"><div><p className="eyebrow">{t("Statewide planning roster")}</p><h2>{t("Response teams")}</h2></div><span className="count-label">{free.length} {t("available")}</span></div><p className="empty-copy">{t("Two demo response teams are listed per district. Published SDRF totals are statewide and vary by deployment; this is not an official district station roster.")}</p><div className="team-grid">{teams.map((team) => <div className="team-row" key={team.id}><span className={team.available ? "team-dot ready" : "team-dot busy"} /><div><b>{team.name}</b><small>{team.district} · {t(team.available ? "Ready to deploy" : "Currently assigned")}</small></div><span className="status-pill">{t(team.available ? "Available" : "Busy")}</span></div>)}</div></div>}
+          {view === "sensors" && <div className="data-card"><div className="card-heading"><div><p className="eyebrow">{t("Statewide field monitoring")}</p><h2>{t("Connected sensors")}</h2></div><span className="count-label">{sensors.length} {t("online")}</span></div>{sensors.length === 0 ? <p className="empty-copy">{t("No sensor readings have been received yet.")}</p> : <div className="sensor-grid">{sensors.map((sensor) => <div className="sensor-row" key={sensor.sensor_id}><div><b>{sensor.sensor_id}</b><small>{sensor.district ? t(sensor.district) : t("Unassigned")} · {sensor.lat.toFixed(3)}, {sensor.lng.toFixed(3)}</small></div><span>{t("Rain")} {sensor.rainfall_mm} {t("mm")}</span><span>{t("Soil")} {sensor.soil_moisture}%</span><span className={sensor.breached ? "sensor-alert" : "sensor-ok"}>{t(sensor.breached ? "Alert" : "Normal")}</span></div>)}</div>}</div>}
+          {view === "reports" && <div className="report-grid"><div className="report-stat"><span>{t("Total incidents")}</span><strong>{incidents.length}</strong><small>{t("All reported events")}</small></div><div className="report-stat"><span>{t("Resolved")}</span><strong>{incidents.filter((i) => ["Resolved", "Closed"].includes(i.status)).length}</strong><small>{t("Completed response cases")}</small></div><div className="report-stat"><span>{t("Sensor alerts")}</span><strong>{incidents.filter((i) => i.source === "sensor").length}</strong><small>{t("Automatically detected")}</small></div></div>}
           {view === "staff-accounts" && user?.role === "admin" && (
             <div className="staff-admin-grid">
               <div className="data-card">
                 <div className="card-heading">
-                  <div><p className="eyebrow">Awaiting review</p><h2>Pending access requests</h2></div>
-                  <span className="count-label">{staffRequests.length} pending</span>
+                  <div><p className="eyebrow">{t("Awaiting review")}</p><h2>{t("Pending access requests")}</h2></div>
+                  <span className="count-label">{staffRequests.length} {t("pending")}</span>
                 </div>
                 {staffRequests.length === 0 ? (
-                  <p className="empty-copy">No pending requests. New "Request access" submissions from the landing page will appear here.</p>
+                  <p className="empty-copy">{t('No pending requests. New "Request access" submissions from the landing page will appear here.')}</p>
                 ) : (
                   <div className="staff-account-list">
                     {staffRequests.map((request) => (
                       <div className="staff-account-row" key={request.id}>
                         <div><b>{request.name}</b><small>{request.email}{request.note ? ` · ${request.note}` : ""}</small></div>
-                        <span className="status-pill">{request.status}</span>
+                        <span className="status-pill">{t(request.status)}</span>
                         <div className="staff-request-actions">
-                          <button type="button" className="reject-button" onClick={() => rejectStaffRequest(request)} disabled={staffRequestDecisionId === request.id}>Reject</button>
-                          <button type="button" className="approve-button" onClick={() => approveStaffRequest(request)} disabled={staffRequestDecisionId === request.id}>{staffRequestDecisionId === request.id ? "Working..." : "Approve"}</button>
+                          <button type="button" className="reject-button" onClick={() => rejectStaffRequest(request)} disabled={staffRequestDecisionId === request.id}>{t("Reject")}</button>
+                          <button type="button" className="approve-button" onClick={() => approveStaffRequest(request)} disabled={staffRequestDecisionId === request.id}>{staffRequestDecisionId === request.id ? t("Working...") : t("Approve")}</button>
                         </div>
                       </div>
                     ))}
@@ -416,32 +443,32 @@ export default function App() {
               </div>
               <form className="data-card staff-account-form" onSubmit={createStaffAccount}>
                 <div className="card-heading">
-                  <div><p className="eyebrow">Administrator</p><h2>Add staff account</h2></div>
+                  <div><p className="eyebrow">{t("Administrator")}</p><h2>{t("Add staff account")}</h2></div>
                 </div>
                 <div className="staff-account-fields">
-                  <label>Full name<input required value={staffForm.name} onChange={(event) => setStaffForm({ ...staffForm, name: event.target.value })} /></label>
-                  <label>Email<input required type="email" value={staffForm.email} onChange={(event) => setStaffForm({ ...staffForm, email: event.target.value })} /></label>
-                  <label>Password<input required minLength="8" type="password" value={staffForm.password} onChange={(event) => setStaffForm({ ...staffForm, password: event.target.value })} /></label>
-                  <label>Department<input value={staffForm.department} onChange={(event) => setStaffForm({ ...staffForm, department: event.target.value })} placeholder="e.g. SDRF Pithoragarh" /></label>
-                  <label>Designation<input value={staffForm.designation} onChange={(event) => setStaffForm({ ...staffForm, designation: event.target.value })} placeholder="e.g. Field Operator" /></label>
-                  <div className="row"><button className="on" disabled={staffBusy}>{staffBusy ? "Creating..." : "Create staff account"}</button></div>
+                  <label>{t("Full name")}<input required value={staffForm.name} onChange={(event) => setStaffForm({ ...staffForm, name: event.target.value })} /></label>
+                  <label>{t("Email")}<input required type="email" value={staffForm.email} onChange={(event) => setStaffForm({ ...staffForm, email: event.target.value })} /></label>
+                  <label>{t("Password")}<input required minLength="8" type="password" value={staffForm.password} onChange={(event) => setStaffForm({ ...staffForm, password: event.target.value })} /></label>
+                  <label>{t("Department")}<input value={staffForm.department} onChange={(event) => setStaffForm({ ...staffForm, department: event.target.value })} placeholder={t("e.g. SDRF Pithoragarh")} /></label>
+                  <label>{t("Designation")}<input value={staffForm.designation} onChange={(event) => setStaffForm({ ...staffForm, designation: event.target.value })} placeholder={t("e.g. Field Operator")} /></label>
+                  <div className="row"><button className="on" disabled={staffBusy}>{staffBusy ? t("Creating...") : t("Create staff account")}</button></div>
                 </div>
               </form>
               <div className="data-card">
                 <div className="card-heading">
-                  <div><p className="eyebrow">Account directory</p><h2>Staff accounts</h2></div>
-                  <span className="count-label">{staffAccounts.filter((account) => account.role === "staff").length} staff</span>
+                  <div><p className="eyebrow">{t("Account directory")}</p><h2>{t("Staff accounts")}</h2></div>
+                  <span className="count-label">{staffAccounts.filter((account) => account.role === "staff").length} {t("staff")}</span>
                 </div>
                 {staffAccounts.length === 0 ? (
-                  <p className="empty-copy">No accounts found.</p>
+                  <p className="empty-copy">{t("No accounts found.")}</p>
                 ) : (
                   <div className="staff-account-list">
                     {staffAccounts.map((account) => (
                       <div className="staff-account-row" key={account.id}>
                         <div><b>{account.name}</b><small>{account.email}</small>{(account.department || account.designation) && <small>{[account.designation, account.department].filter(Boolean).join(" · ")}</small>}</div>
-                        <span className="status-pill">{account.role}</span>
+                        <span className="status-pill">{t(account.role)}</span>
                         {account.role === "staff" && (
-                          <button type="button" className="delete-account-button" onClick={() => deleteStaffAccount(account)}>Delete</button>
+                          <button type="button" className="delete-account-button" onClick={() => deleteStaffAccount(account)}>{t("Delete")}</button>
                         )}
                       </div>
                     ))}
@@ -450,29 +477,29 @@ export default function App() {
               </div>
             </div>
           )}
-          {view === "volunteer-alerts" && <div className="view-grid"><div className="data-card"><div className="card-heading"><div><p className="eyebrow">Your active radius</p><h2>Nearby incident requests</h2></div><span className="count-label">{volunteerAlerts.length} nearby</span></div>{volunteerAlerts.length === 0 ? <p className="empty-copy">No active incidents are currently inside your alert radius.</p> : <ul className="list">{volunteerAlerts.map((alert) => <li key={alert.id}><span className="dot" style={{ background: COLOR[alert.status] }} /><div><b>#{alert.id} {alert.type}</b><small> · {alert.severity} · {alert.distance_km} km away</small><br /><small>{alert.status} · {alert.description || "No description"}</small></div></li>)}</ul>}</div></div>}
-          {view === "volunteer-location" && <form className="data-card volunteer-location-form" onSubmit={updateVolunteerLocation}><div className="card-heading"><div><p className="eyebrow">Alert settings</p><h2>My location &amp; alerts</h2></div></div><p className="empty-copy">Anyone on this screen — staff, admin, or volunteer — gets a browser alert the moment a new incident is reported inside their radius.</p><div className="volunteer-location-fields"><button type="button" className="location-button" onClick={useVolunteerLocation}>Use my current location</button><label>Latitude<input required type="number" step="any" min="-90" max="90" value={volunteerLocation.lat} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, lat: event.target.value })} /></label><label>Longitude<input required type="number" step="any" min="-180" max="180" value={volunteerLocation.lng} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, lng: event.target.value })} /></label><label>Alert radius (km)<input required type="number" min="1" max="500" value={volunteerLocation.radius_km} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, radius_km: event.target.value })} /></label>{pushStatus && <p className="empty-copy">{pushStatus}</p>}<div className="row"><button type="button" onClick={enableAlerts}>Enable browser alerts</button><button className="on" disabled={locationBusy}>{locationBusy ? "Saving..." : "Save location"}</button></div></div></form>}
+          {view === "volunteer-alerts" && <div className="view-grid"><div className="data-card"><div className="card-heading"><div><p className="eyebrow">{t("Your active radius")}</p><h2>{t("Nearby incident requests")}</h2></div><span className="count-label">{volunteerAlerts.length} {t("nearby")}</span></div>{volunteerAlerts.length === 0 ? <p className="empty-copy">{t("No active incidents are currently inside your alert radius.")}</p> : <ul className="list">{volunteerAlerts.map((alert) => <li key={alert.id}><span className="dot" style={{ background: COLOR[alert.status] }} /><div><b>#{alert.id} {t(alert.type)}</b><small> · {t(alert.severity)} · {alert.distance_km} {t("km away")}</small><br /><small>{t(alert.status)} · {alert.description || t("No description")}</small></div></li>)}</ul>}</div></div>}
+          {view === "volunteer-location" && <form className="data-card volunteer-location-form" onSubmit={updateVolunteerLocation}><div className="card-heading"><div><p className="eyebrow">{t("Alert settings")}</p><h2>{t("My location & alerts")}</h2></div></div><p className="empty-copy">{t("Anyone on this screen — staff, admin, or volunteer — gets a browser alert the moment a new incident is reported inside their radius.")}</p><div className="volunteer-location-fields"><button type="button" className="location-button" onClick={useVolunteerLocation}>{t("Use my current location")}</button><label>{t("Latitude")}<input required type="number" step="any" min="-90" max="90" value={volunteerLocation.lat} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, lat: event.target.value })} /></label><label>{t("Longitude")}<input required type="number" step="any" min="-180" max="180" value={volunteerLocation.lng} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, lng: event.target.value })} /></label><label>{t("Alert radius (km)")}<input required type="number" min="1" max="500" value={volunteerLocation.radius_km} onChange={(event) => setVolunteerLocation({ ...volunteerLocation, radius_km: event.target.value })} /></label>{pushStatus && <p className="empty-copy">{t(pushStatus)}</p>}<div className="row"><button type="button" onClick={enableAlerts}>{t("Enable browser alerts")}</button><button className="on" disabled={locationBusy}>{locationBusy ? t("Saving...") : t("Save location")}</button></div></div></form>}
         </section>}
       </main>
 
-      {authOpen && <AuthModal form={authForm} setForm={setAuthForm} onSubmit={submitAuth} onClose={() => setAuthOpen(false)} busy={authBusy} error={authError} />}
+      {authOpen && <AuthModal form={authForm} setForm={setAuthForm} onSubmit={submitAuth} onClose={() => setAuthOpen(false)} busy={authBusy} error={authError} language={language} />}
 
       {staffProfile && (
         <div className="modal" onClick={closeStaffProfile}>
           <div className="auth-form staff-profile-card" onClick={(event) => event.stopPropagation()}>
-            <p className="eyebrow">Staff member</p>
+            <p className="eyebrow">{t("Staff member")}</p>
             <h2>{staffProfile.name}</h2>
-            {staffProfileLoading && <p className="empty-copy">Loading profile...</p>}
+            {staffProfileLoading && <p className="empty-copy">{t("Loading profile...")}</p>}
             {staffProfileError && <p className="auth-error">{staffProfileError}</p>}
             {!staffProfileLoading && !staffProfileError && (
               <dl className="staff-profile-fields">
-                <div><dt>Role</dt><dd>{staffProfile.role || "—"}</dd></div>
-                <div><dt>Designation</dt><dd>{staffProfile.designation || "Not set"}</dd></div>
-                <div><dt>Department</dt><dd>{staffProfile.department || "Not set"}</dd></div>
-                {staffProfile.email && <div><dt>Email</dt><dd>{staffProfile.email}</dd></div>}
+                <div><dt>{t("Role")}</dt><dd>{t(staffProfile.role || "—")}</dd></div>
+                <div><dt>{t("Designation")}</dt><dd>{staffProfile.designation || t("Not set")}</dd></div>
+                <div><dt>{t("Department")}</dt><dd>{staffProfile.department || t("Not set")}</dd></div>
+                {staffProfile.email && <div><dt>{t("Email")}</dt><dd>{staffProfile.email}</dd></div>}
               </dl>
             )}
-            <div className="row"><button type="button" className="on" onClick={closeStaffProfile}>Close</button></div>
+            <div className="row"><button type="button" className="on" onClick={closeStaffProfile}>{t("Close")}</button></div>
           </div>
         </div>
       )}
@@ -480,13 +507,13 @@ export default function App() {
       {draft && (
         <div className="modal" onClick={() => setDraft(null)}>
           <form onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-            <h2>Report incident</h2>
-            <label>Type<select value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
-            <label>Severity<select value={draft.severity} onChange={(e) => setDraft({ ...draft, severity: e.target.value })}>{["Low", "Medium", "High"].map((s) => <option key={s}>{s}</option>)}</select></label>
-            <label>What happened<textarea rows="3" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
-            <label>Contact number<input value={draft.contact} onChange={(e) => setDraft({ ...draft, contact: e.target.value })} /></label>
-            <small>Location: {draft.lat.toFixed(4)}, {draft.lng.toFixed(4)}</small>
-            <div className="row"><button type="button" onClick={() => setDraft(null)}>Cancel</button><button className="on">Send report</button></div>
+            <h2>{t("Report incident")}</h2>
+            <label>{t("Type")}<select value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })}>{TYPES.map((type) => <option key={type} value={type}>{t(type)}</option>)}</select></label>
+            <label>{t("Severity")}<select value={draft.severity} onChange={(e) => setDraft({ ...draft, severity: e.target.value })}>{["Low", "Medium", "High"].map((severity) => <option key={severity} value={severity}>{t(severity)}</option>)}</select></label>
+            <label>{t("What happened")}<textarea rows="3" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
+            <label>{t("Contact number")}<input value={draft.contact} onChange={(e) => setDraft({ ...draft, contact: e.target.value })} /></label>
+            <small>{t("Location:")} {draft.lat.toFixed(4)}, {draft.lng.toFixed(4)}</small>
+            <div className="row"><button type="button" onClick={() => setDraft(null)}>{t("Cancel")}</button><button className="on">{t("Send report")}</button></div>
           </form>
         </div>
       )}
